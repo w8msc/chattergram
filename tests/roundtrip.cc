@@ -11,7 +11,7 @@ Round trip tests: encode, pass through a simulated channel, decode
 #include "modem.hh"
 #include "wav.hh"
 
-using namespace orthogram;
+using namespace chattergram;
 
 namespace {
 

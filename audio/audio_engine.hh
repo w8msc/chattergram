@@ -18,7 +18,7 @@ every method from the same thread.
 #include <string>
 #include <vector>
 
-namespace orthogram {
+namespace chattergram {
 
 struct AudioDevice {
 	std::string name;

@@ -22,7 +22,7 @@ Preferences: call sign, transmit, receive and repeater settings
 
 #include "adif.hh"
 
-namespace orthogram {
+namespace chattergram {
 
 namespace {
 

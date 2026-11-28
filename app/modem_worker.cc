@@ -6,7 +6,7 @@ Owns the audio engine, encoder and decoder; lives on its own thread
 
 #include <QTimer>
 
-namespace orthogram {
+namespace chattergram {
 
 namespace {
 

@@ -21,7 +21,7 @@ unit that includes them.
 #include "encoder.hh"
 #include "decoder.hh"
 
-namespace orthogram {
+namespace chattergram {
 
 namespace {
 
@@ -148,7 +148,7 @@ int Encoder::rate() const {
 }
 
 int Encoder::frames_per_symbol() const {
-	return orthogram::frames_per_symbol(rate());
+	return chattergram::frames_per_symbol(rate());
 }
 
 bool Encoder::configure(std::string_view message, std::string_view call_sign, const EncoderSettings &settings) {

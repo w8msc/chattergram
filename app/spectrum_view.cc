@@ -10,7 +10,7 @@ Spectrum line plot above a scrolling waterfall
 
 #include "modem.hh"
 
-namespace orthogram {
+namespace chattergram {
 
 namespace {
 

@@ -20,7 +20,7 @@ DSP work or audio device handling ever blocks the event loop.
 #include "modem.hh"
 #include "settings.hh"
 
-namespace orthogram {
+namespace chattergram {
 
 class ModemWorker : public QObject {
 	Q_OBJECT
@@ -34,12 +34,12 @@ public slots:
 	// Opens the audio context; call once after moving to the worker thread.
 	void start();
 
-	void configureInput(const orthogram::AudioSettings &input);
+	void configureInput(const chattergram::AudioSettings &input);
 
-	void configureOutput(const orthogram::AudioSettings &output);
+	void configureOutput(const chattergram::AudioSettings &output);
 
 	// Empty message transmits a ping.
-	void transmit(const QByteArray &message, const QString &call_sign, const orthogram::EncoderSettings &settings);
+	void transmit(const QByteArray &message, const QString &call_sign, const chattergram::EncoderSettings &settings);
 
 	void abortTransmission();
 
@@ -50,7 +50,7 @@ public slots:
 	void shutdown();
 
 signals:
-	void event(const orthogram::Event &event);
+	void event(const chattergram::Event &event);
 
 	void listening();
 
@@ -88,6 +88,6 @@ private:
 
 }
 
-Q_DECLARE_METATYPE(orthogram::Event)
-Q_DECLARE_METATYPE(orthogram::AudioSettings)
-Q_DECLARE_METATYPE(orthogram::EncoderSettings)
+Q_DECLARE_METATYPE(chattergram::Event)
+Q_DECLARE_METATYPE(chattergram::AudioSettings)
+Q_DECLARE_METATYPE(chattergram::EncoderSettings)

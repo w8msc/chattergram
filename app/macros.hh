@@ -23,7 +23,7 @@ Unknown tags are left as typed.
 #include <QString>
 #include <QStringList>
 
-namespace orthogram {
+namespace chattergram {
 
 constexpr int kMacroCount = 12;
 

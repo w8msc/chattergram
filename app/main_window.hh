@@ -23,7 +23,7 @@ class QPushButton;
 class QSplitter;
 class QTimer;
 
-namespace orthogram {
+namespace chattergram {
 
 class RxView;
 class SpectrumView;
@@ -37,11 +37,11 @@ public:
 	~MainWindow() override;
 
 signals:
-	void configureInput(const orthogram::AudioSettings &input);
+	void configureInput(const chattergram::AudioSettings &input);
 
-	void configureOutput(const orthogram::AudioSettings &output);
+	void configureOutput(const chattergram::AudioSettings &output);
 
-	void transmit(const QByteArray &message, const QString &call_sign, const orthogram::EncoderSettings &settings);
+	void transmit(const QByteArray &message, const QString &call_sign, const chattergram::EncoderSettings &settings);
 
 	void abortTransmission();
 

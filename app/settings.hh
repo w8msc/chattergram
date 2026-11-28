@@ -14,7 +14,7 @@ Persistent application settings
 
 class QSettings;
 
-namespace orthogram {
+namespace chattergram {
 
 struct AudioSettings {
 	QString device;            // empty = system default
@@ -64,7 +64,7 @@ struct Settings {
 
 	static QString default_adif_path();
 
-	// orthogram-messages.txt in the ADIF log's folder.
+	// chattergram-messages.txt in the ADIF log's folder.
 	QString default_message_log_path() const;
 
 	QString messageLogPath() const;
@@ -114,10 +114,14 @@ void forget_saved_log();
 
 constexpr int kMaxLogEntries = 500;
 
-// One-time copy of settings, macros and log from the app's earlier identity
-// (Rattlegram desktop) into OrthoGram's, if OrthoGram has none yet. The old
-// store is left untouched. Returns true if anything was copied.
+// One-time copy of settings and macros from one of the app's earlier
+// identities (OrthoGram, Rattlegram desktop) into ChatterGram's, if
+// ChatterGram has none yet. The old store is left untouched. Returns true if
+// anything was copied.
 bool migrate_settings(QSettings &from);
+
+// The settings store of OrthoGram, as ChatterGram was called before.
+QString orthogram_settings_organization();
 
 // The settings store of the earlier Rattlegram desktop build.
 QString legacy_settings_organization();

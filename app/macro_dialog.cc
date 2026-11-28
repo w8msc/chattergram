@@ -16,7 +16,7 @@ Editor for one macro button
 
 #include "modem.hh"
 
-namespace orthogram {
+namespace chattergram {
 
 MacroDialog::MacroDialog(int index, const Macro &m, const MacroContext &context, QWidget *parent)
 	: QDialog(parent), ctx(context) {

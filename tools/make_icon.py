@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Draws the OrthoGram application icon (1024x1024 PNG) with the standard
+"""Draws the ChatterGram application icon (1024x1024 PNG) with the standard
 library only: a rounded square with a row of orthogonal carriers under a
 smooth spectral envelope.
 
-    python3 tools/make_icon.py app/icons/orthogram.png
+    python3 tools/make_icon.py app/icons/chattergram.png
 """
 
 import math
@@ -132,6 +132,6 @@ def write_png(path, raw):
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "orthogram.png"
+    out = sys.argv[1] if len(sys.argv) > 1 else "chattergram.png"
     write_png(out, render())
     print("wrote", out)

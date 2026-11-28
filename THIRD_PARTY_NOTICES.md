@@ -1,11 +1,11 @@
 # Third-party notices
 
-OrthoGram is licensed under the MIT License (see `LICENSE`). It includes or
+ChatterGram is licensed under the MIT License (see `LICENSE`). It includes or
 links against the following software, which keeps its own licence.
 
 ## Rattlegram COFDM modem (0BSD)
 
-The modem headers in `dsp/` (copied from Rattlegram's `app/src/main/cpp`) are compiled into OrthoGram.
+The modem headers in `dsp/` (copied from Rattlegram's `app/src/main/cpp`) are compiled into ChatterGram.
 Source: https://github.com/aicodix/rattlegram
 
     Copyright (C) 2022 by Ahmet Inan <inan@aicodix.de>
@@ -25,7 +25,7 @@ Source: https://github.com/aicodix/rattlegram
 
 Audio input and output. Version 0.11.21, https://github.com/mackron/miniaudio
 by David Reid, available under either the Unlicense (public domain) or MIT
-No Attribution; OrthoGram uses it under MIT No Attribution:
+No Attribution; ChatterGram uses it under MIT No Attribution:
 
     Copyright 2023 David Reid
 
@@ -53,4 +53,4 @@ https://www.gnu.org/licenses/lgpl-3.0.html
 
 Qt is linked dynamically, so it can be replaced with a compatible build of
 your own. Qt source code is available at https://download.qt.io/ and
-https://code.qt.io/. Help → About Qt in OrthoGram shows the Qt version in use.
+https://code.qt.io/. Help → About Qt in ChatterGram shows the Qt version in use.

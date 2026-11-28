@@ -12,7 +12,7 @@ class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 
-namespace orthogram {
+namespace chattergram {
 
 class MacroDialog : public QDialog {
 	Q_OBJECT

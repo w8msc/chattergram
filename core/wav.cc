@@ -8,7 +8,7 @@ Minimal 16 bit PCM WAV reader and writer
 #include <cstring>
 #include <cerrno>
 
-namespace orthogram {
+namespace chattergram {
 
 namespace {
 

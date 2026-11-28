@@ -28,7 +28,7 @@ Optionally pass a path to save a screenshot of the main window.
 #include "main_window.hh"
 #include "settings.hh"
 
-using namespace orthogram;
+using namespace chattergram;
 
 namespace {
 
@@ -77,7 +77,7 @@ void test_macros() {
 void test_settings_migration() {
 	QSettings now;
 	now.clear();
-	QSettings old("orthogram-test-old", "Rattlegram");
+	QSettings old("chattergram-test-old", "Rattlegram");
 	old.clear();
 	old.setValue("callSign", "W1AW");
 	old.setValue("adif/band", "70cm");
@@ -120,9 +120,9 @@ void test_message_log() {
 
 	Settings st;
 	st.adif_path = "/tmp/somewhere/log.adif";
-	CHECK(st.messageLogPath() == "/tmp/somewhere/orthogram-messages.txt", "default path '%s'",
+	CHECK(st.messageLogPath() == "/tmp/somewhere/chattergram-messages.txt", "default path '%s'",
 		qPrintable(st.messageLogPath()));
-	CHECK(Settings().messageLogPath().endsWith("OrthoGram/orthogram-messages.txt"), "default path '%s'",
+	CHECK(Settings().messageLogPath().endsWith("ChatterGram/chattergram-messages.txt"), "default path '%s'",
 		qPrintable(Settings().messageLogPath()));
 	st.message_log_path = " /tmp/mine/chat ";
 	st.sanitize();
@@ -144,8 +144,8 @@ QPushButton *button_starting_with(QWidget *root, const QString &prefix) {
 int main(int argc, char **argv) {
 	qputenv("QT_QPA_PLATFORM", "offscreen");
 	QApplication app(argc, argv);
-	QApplication::setOrganizationName("orthogram-test");
-	QApplication::setApplicationName("OrthoGramTest");
+	QApplication::setOrganizationName("chattergram-test");
+	QApplication::setApplicationName("ChatterGramTest");
 	qRegisterMetaType<Event>();
 	qRegisterMetaType<AudioSettings>();
 	qRegisterMetaType<EncoderSettings>();
@@ -341,7 +341,7 @@ int main(int argc, char **argv) {
 			CHECK(!read_log().contains("G4XYZ") && other->text() == "G4XYZ", "invalid time accepted");
 			other->setText("DL1ABC");
 			QFile::remove("app_test_log.adif");
-			QFile::remove("orthogram-messages.txt");
+			QFile::remove("chattergram-messages.txt");
 		}
 	}
 

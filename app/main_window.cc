@@ -43,7 +43,7 @@ Main window: receive pane, transmit pane, macro buttons and waterfall
 #include "settings_dialog.hh"
 #include "spectrum_view.hh"
 
-namespace orthogram {
+namespace chattergram {
 
 namespace {
 
@@ -370,7 +370,7 @@ void MainWindow::createMenus() {
 	});
 
 	QMenu *help = menuBar()->addMenu(tr("&Help"));
-	QAction *about_action = help->addAction(tr("&About OrthoGram"), this, &MainWindow::about);
+	QAction *about_action = help->addAction(tr("&About ChatterGram"), this, &MainWindow::about);
 	about_action->setMenuRole(QAction::AboutRole);
 	QAction *about_qt = help->addAction(tr("About &Qt"), qApp, &QApplication::aboutQt);
 	about_qt->setMenuRole(QAction::AboutQtRole);
@@ -660,7 +660,7 @@ void MainWindow::logAdif(const QString &their_call, const QString &comment) {
 	r.my_gridsquare = settings.my_grid.toStdString();
 	r.comment = comment.toStdString();
 	std::string err;
-	if (!adif_append(QFile::encodeName(settings.adifPath()).toStdString(), r, ORTHOGRAM_VERSION, err))
+	if (!adif_append(QFile::encodeName(settings.adifPath()).toStdString(), r, CHATTERGRAM_VERSION, err))
 		setStatus(tr("ADIF log: %1").arg(QString::fromStdString(err)), true);
 }
 
@@ -822,7 +822,7 @@ void MainWindow::logQso() {
 	r.rst_sent = qso_rst_sent->text().trimmed().toStdString();
 	r.rst_rcvd = qso_rst_rcvd->text().trimmed().toStdString();
 	std::string err;
-	if (!adif_append(QFile::encodeName(settings.adifPath()).toStdString(), r, ORTHOGRAM_VERSION, err)) {
+	if (!adif_append(QFile::encodeName(settings.adifPath()).toStdString(), r, CHATTERGRAM_VERSION, err)) {
 		setStatus(tr("ADIF log: %1").arg(QString::fromStdString(err)), true);
 		return;
 	}
@@ -948,15 +948,15 @@ void MainWindow::clearReceivePane() {
 }
 
 void MainWindow::about() {
-	QMessageBox::about(this, tr("About OrthoGram"),
-		tr("<h3>OrthoGram %1</h3>"
+	QMessageBox::about(this, tr("About ChatterGram"),
+		tr("<h3>ChatterGram %1</h3>"
 		   "<p>Send and receive UTF-8 text messages of up to 170 bytes over audio in about "
 		   "a second, with QSO logging for amateur radio.</p>"
 		   "<p>Copyright © 2026 Mike Case. Released under the MIT License.</p>"
-		   "<p>OrthoGram uses the COFDM modem of Rattlegram by Ahmet Inan (aicodix GmbH, "
+		   "<p>ChatterGram uses the COFDM modem of Rattlegram by Ahmet Inan (aicodix GmbH, "
 		   "0BSD licence) and works over the air with Rattlegram. Built with Qt %2 (LGPL-3.0) "
 		   "and miniaudio. See THIRD_PARTY_NOTICES for details.</p>"
-		   "<p>OrthoGram needs microphone access to decode messages. Audio is processed "
+		   "<p>ChatterGram needs microphone access to decode messages. Audio is processed "
 		   "locally and never leaves this computer.</p>")
 			.arg(QApplication::applicationVersion(), QString::fromLatin1(qVersion())));
 }

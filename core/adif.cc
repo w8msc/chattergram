@@ -12,7 +12,7 @@ ADIF (ADI format) log writer
 #include <filesystem>
 #include <system_error>
 
-namespace orthogram {
+namespace chattergram {
 
 namespace {
 
@@ -214,10 +214,10 @@ bool valid_gridsquare(std::string_view g) {
 }
 
 std::string adif_header(std::string_view program_version, std::time_t now) {
-	std::string h = "OrthoGram ADIF log, created " + format_time(now, "%Y-%m-%d %H:%M:%SZ") + "\n";
+	std::string h = "ChatterGram ADIF log, created " + format_time(now, "%Y-%m-%d %H:%M:%SZ") + "\n";
 	field(h, "ADIF_VER", kAdifVersion);
 	field(h, "CREATED_TIMESTAMP", format_time(now, "%Y%m%d %H%M%S"));
-	field(h, "PROGRAMID", "OrthoGram");
+	field(h, "PROGRAMID", "ChatterGram");
 	field(h, "PROGRAMVERSION", adif_ascii(program_version));
 	h += "<EOH>\n";
 	return h;

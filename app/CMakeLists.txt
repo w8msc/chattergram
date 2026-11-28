@@ -1,7 +1,7 @@
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
 qt_standard_project_setup()
 
-qt_add_executable(orthogram WIN32 MACOSX_BUNDLE
+qt_add_executable(chattergram WIN32 MACOSX_BUNDLE
 	appearance.cc
 	appearance.hh
 	macro_dialog.cc
@@ -22,18 +22,18 @@ qt_add_executable(orthogram WIN32 MACOSX_BUNDLE
 	spectrum_view.cc
 	spectrum_view.hh)
 
-target_link_libraries(orthogram PRIVATE orthogram_core orthogram_audio Qt6::Widgets)
-target_compile_definitions(orthogram PRIVATE ORTHOGRAM_VERSION="${PROJECT_VERSION}")
+target_link_libraries(chattergram PRIVATE chattergram_core chattergram_audio Qt6::Widgets)
+target_compile_definitions(chattergram PRIVATE CHATTERGRAM_VERSION="${PROJECT_VERSION}")
 
-set(_icon_png "${CMAKE_CURRENT_SOURCE_DIR}/icons/orthogram.png") # tools/make_icon.py
-# Embed the icon as :/orthogram.png for the window icon.
-set_source_files_properties("${_icon_png}" PROPERTIES QT_RESOURCE_ALIAS orthogram.png)
-qt_add_resources(orthogram icons PREFIX / FILES "${_icon_png}")
+set(_icon_png "${CMAKE_CURRENT_SOURCE_DIR}/icons/chattergram.png") # tools/make_icon.py
+# Embed the icon as :/chattergram.png for the window icon.
+set_source_files_properties("${_icon_png}" PROPERTIES QT_RESOURCE_ALIAS chattergram.png)
+qt_add_resources(chattergram icons PREFIX / FILES "${_icon_png}")
 
 if(APPLE)
 	# Build an .icns from the icon.
-	set(_iconset "${CMAKE_CURRENT_BINARY_DIR}/orthogram.iconset")
-	set(_icns "${CMAKE_CURRENT_BINARY_DIR}/orthogram.icns")
+	set(_iconset "${CMAKE_CURRENT_BINARY_DIR}/chattergram.iconset")
+	set(_icns "${CMAKE_CURRENT_BINARY_DIR}/chattergram.icns")
 	set(_icon_cmds)
 	foreach(size 16 32 128 256)
 		math(EXPR size2 "${size} * 2")
@@ -47,42 +47,42 @@ if(APPLE)
 		COMMAND iconutil -c icns "${_iconset}" -o "${_icns}"
 		DEPENDS "${_icon_png}"
 		VERBATIM)
-	target_sources(orthogram PRIVATE "${_icns}")
+	target_sources(chattergram PRIVATE "${_icns}")
 	set_source_files_properties("${_icns}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 	# Ship the licences inside the bundle (Contents/Resources).
 	set(_licenses "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES.md")
-	target_sources(orthogram PRIVATE ${_licenses})
+	target_sources(chattergram PRIVATE ${_licenses})
 	set_source_files_properties(${_licenses} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
-	set_target_properties(orthogram PROPERTIES
-		OUTPUT_NAME OrthoGram
+	set_target_properties(chattergram PROPERTIES
+		OUTPUT_NAME ChatterGram
 		MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
-		MACOSX_BUNDLE_BUNDLE_NAME OrthoGram
-		MACOSX_BUNDLE_GUI_IDENTIFIER org.orthogram.OrthoGram
-		MACOSX_BUNDLE_ICON_FILE orthogram.icns
+		MACOSX_BUNDLE_BUNDLE_NAME ChatterGram
+		MACOSX_BUNDLE_GUI_IDENTIFIER org.chattergram.ChatterGram
+		MACOSX_BUNDLE_ICON_FILE chattergram.icns
 		MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
 		MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
 endif()
 
 if(UNIX AND NOT APPLE)
 	include(GNUInstallDirs)
-	install(TARGETS orthogram RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-	install(FILES orthogram.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
-		RENAME org.orthogram.OrthoGram.desktop)
+	install(TARGETS chattergram RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+	install(FILES chattergram.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
+		RENAME org.chattergram.ChatterGram.desktop)
 	install(FILES "${_icon_png}" DESTINATION ${CMAKE_INSTALL_DATADIR}/pixmaps
-		RENAME org.orthogram.OrthoGram.png)
+		RENAME org.chattergram.ChatterGram.png)
 	install(FILES ../LICENSE ../THIRD_PARTY_NOTICES.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 else()
-	install(TARGETS orthogram BUNDLE DESTINATION .)
+	install(TARGETS chattergram BUNDLE DESTINATION .)
 endif()
 
-if(ORTHOGRAM_BUILD_TESTS)
+if(CHATTERGRAM_BUILD_TESTS)
 	# Same sources as the app minus main.cc, plus the test driver.
-	get_target_property(_app_sources orthogram SOURCES)
+	get_target_property(_app_sources chattergram SOURCES)
 	list(FILTER _app_sources EXCLUDE REGEX "(main\\.cc|\\.icns|\\.png|LICENSE|\\.md)$")
 	qt_add_executable(app_tests ../tests/app_tests.cc ${_app_sources})
 	target_include_directories(app_tests PRIVATE .)
-	target_link_libraries(app_tests PRIVATE orthogram_core orthogram_audio Qt6::Widgets)
-	target_compile_definitions(app_tests PRIVATE ORTHOGRAM_VERSION="${PROJECT_VERSION}")
+	target_link_libraries(app_tests PRIVATE chattergram_core chattergram_audio Qt6::Widgets)
+	target_compile_definitions(app_tests PRIVATE CHATTERGRAM_VERSION="${PROJECT_VERSION}")
 	add_test(NAME app_tests COMMAND app_tests)
 endif()

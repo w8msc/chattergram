@@ -17,7 +17,7 @@ is free to use ordinary C++.
 #include <string_view>
 #include <vector>
 
-namespace orthogram {
+namespace chattergram {
 
 // Largest payload a single transmission can carry, in bytes.
 constexpr int kPayloadMax = 170;

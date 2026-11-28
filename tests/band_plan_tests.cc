@@ -9,7 +9,7 @@ Sanity checks for the band plan presets
 #include "adif.hh"
 #include "band_plans.hh"
 
-using namespace orthogram;
+using namespace chattergram;
 
 namespace {
 

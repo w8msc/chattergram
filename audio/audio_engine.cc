@@ -9,7 +9,7 @@ Audio input and output on top of miniaudio
 
 #include "miniaudio.h"
 
-namespace orthogram {
+namespace chattergram {
 
 struct AudioEngine::Impl {
 	ma_context context;

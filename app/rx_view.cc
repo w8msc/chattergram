@@ -17,7 +17,7 @@ Receive pane: running log of received and sent messages, oldest at the top
 #include "adif.hh"
 #include "modem.hh"
 
-namespace orthogram {
+namespace chattergram {
 
 namespace {
 

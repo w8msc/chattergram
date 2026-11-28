@@ -1,6 +1,6 @@
-# OrthoGram (macOS / Linux)
+# ChatterGram (macOS / Linux)
 
-OrthoGram sends and receives short UTF-8 text messages over audio, with a
+ChatterGram sends and receives short UTF-8 text messages over audio, with a
 receive/transmit layout, macros, band presets and ADIF QSO logging for
 amateur radio. It uses the COFDM modem of
 [Rattlegram](https://github.com/aicodix/rattlegram) by Ahmet Inan (0BSD) and
@@ -21,13 +21,13 @@ downloaded at configure time (pinned by hash).
 
     cmake --build build -j
     ctest --test-dir build
-    open build/app/OrthoGram.app      # macOS
-    build/app/orthogram                # Linux
+    open build/app/ChatterGram.app      # macOS
+    build/app/chattergram                # Linux
 
-Pass `-DORTHOGRAM_BUILD_APP=OFF` to build only the core and CLI (no Qt).
+Pass `-DCHATTERGRAM_BUILD_APP=OFF` to build only the core and CLI (no Qt).
 
 On x86-64 the core is built with `-march=x86-64-v2` (SSE4.1) by default;
-pass `-DORTHOGRAM_X86_ARCH=x86-64-v3` for AVX2 or `native` for local builds.
+pass `-DCHATTERGRAM_X86_ARCH=x86-64-v3` for AVX2 or `native` for local builds.
 arm64 (Apple Silicon, Raspberry Pi) uses NEON automatically.
 
 ## App
@@ -66,7 +66,7 @@ QSO_DATE_OFF, TIME_OFF, RST_SENT, RST_RCVD and GRIDSQUARE, then clears the
 call and all QSO fields. Optionally (off by default, since it would duplicate logged QSOs)
 every received message can be logged as well. Records go to an ADIF 3.1.8
 ADI file, by default
-`~/Documents/OrthoGram/orthogram.adif` (Settings → Station & Log; File →
+`~/Documents/ChatterGram/chattergram.adif` (Settings → Station & Log; File →
 Show ADIF Log File). Records use `MODE` `OFDM` without `SUBMODE`, since ADIF
 3.1.8 defines no submode for it. The message goes in `COMMENT`,
 transliterated to ASCII because ADI files are ASCII only. `FREQ`/`BAND` and
@@ -76,31 +76,34 @@ transliterated to ASCII because ADI files are ASCII only. `FREQ`/`BAND` and
 
 Every message sent and received, and info lines such as pings and logged
 QSOs, is appended as plain UTF-8 text with the time in UTC to
-`orthogram-messages.txt` in the ADIF log's folder, by default
-`~/Documents/OrthoGram/orthogram-messages.txt`. Choose another file under
+`chattergram-messages.txt` in the ADIF log's folder, by default
+`~/Documents/ChatterGram/chattergram-messages.txt`. Choose another file under
 Settings → Station & Log → Message Log (the name always ends in `.txt`);
 File → Show Message Log File opens its folder.
 
 ## CLI
 
-    build/orthogram-cli encode -c N0CALL -o hello.wav "hello world"
-    build/orthogram-cli encode -c N0CALL -o ping.wav            # ping
-    build/orthogram-cli decode hello.wav                        # [N0CALL] hello world
-    build/orthogram-cli decode -v --json recording.wav
-    build/orthogram-cli devices                                 # list audio devices
-    build/orthogram-cli send -c N0CALL "hello over the air"     # play on speakers
-    build/orthogram-cli send -c N0CALL -i note.txt              # message from a text file
-    build/orthogram-cli listen --json                           # decode from mic until Ctrl-C
-    build/orthogram-cli listen --adif log.adif --mycall N0CALL --freq 14.0705
+    build/chattergram-cli encode -c N0CALL -o hello.wav "hello world"
+    build/chattergram-cli encode -c N0CALL -o ping.wav            # ping
+    build/chattergram-cli decode hello.wav                        # [N0CALL] hello world
+    build/chattergram-cli decode -v --json recording.wav
+    build/chattergram-cli devices                                 # list audio devices
+    build/chattergram-cli send -c N0CALL "hello over the air"     # play on speakers
+    build/chattergram-cli send -c N0CALL -i note.txt              # message from a text file
+    build/chattergram-cli listen --json                           # decode from mic until Ctrl-C
+    build/chattergram-cli listen --adif log.adif --mycall N0CALL --freq 14.0705
 
 Supported sample rates: 8000, 16000, 32000, 44100, 48000 (WAV files at other
-rates must be resampled). Run `orthogram-cli --help` for all options.
+rates must be resampled). Run `chattergram-cli --help` for all options.
 
-## Migrating from the Rattlegram desktop build
+## Migrating from OrthoGram or the Rattlegram desktop build
 
-On first start OrthoGram copies settings and macros
-from the earlier Rattlegram desktop build, and keeps appending to
-an existing `~/Documents/Rattlegram/rattlegram.adi`. The old settings are left
+ChatterGram was previously called OrthoGram and was renamed to avoid
+confusion with an unrelated Python library of that name. On first start
+ChatterGram copies settings and macros from OrthoGram or, if there are none,
+from the earlier Rattlegram desktop build, and keeps appending to the ADIF log
+those used (by default `~/Documents/OrthoGram/orthogram.adif` or
+`~/Documents/Rattlegram/rattlegram.adi`). The old settings are left
 untouched.
 
 ## Layout
@@ -109,14 +112,14 @@ untouched.
     audio/  audio device I/O on miniaudio (no Qt), real-time safe callbacks
     app/    Qt Widgets app; modem_worker runs audio + DSP on its own thread,
             macros.cc expands macro tags, rx_view.cc is the receive pane
-    cli/    orthogram-cli
-    tools/  make_icon.py draws app/icons/orthogram.png
+    cli/    chattergram-cli
+    tools/  make_icon.py draws app/icons/chattergram.png
     tests/  round trip tests over simulated channels (noise, frequency offset,
             all rates, modes and channel layouts)
 
 ## License
 
-OrthoGram is released under the MIT License, Copyright (c) 2026 Mike Case;
+ChatterGram is released under the MIT License, Copyright (c) 2026 Mike Case;
 see `LICENSE`. It includes the Rattlegram modem (0BSD) and miniaudio
 (MIT No Attribution) and uses Qt under LGPL-3.0; see `THIRD_PARTY_NOTICES.md`.
-# orthogram
+# chattergram

@@ -20,7 +20,7 @@ Local coordination always takes precedence; these are starting points.
 #include <string>
 #include <vector>
 
-namespace orthogram {
+namespace chattergram {
 
 enum class BandPlan { US, IARU_R1 };
 

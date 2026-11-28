@@ -11,7 +11,7 @@ ADIF writer tests
 
 #include "adif.hh"
 
-using namespace orthogram;
+using namespace chattergram;
 
 namespace {
 
@@ -142,7 +142,7 @@ int main() {
 	std::stringstream ss;
 	ss << in.rdbuf();
 	std::string file = ss.str();
-	CHECK(file.find("<ADIF_VER:5>3.1.8") != std::string::npos && file.find("<PROGRAMID:9>OrthoGram") != std::string::npos
+	CHECK(file.find("<ADIF_VER:5>3.1.8") != std::string::npos && file.find("<PROGRAMID:11>ChatterGram") != std::string::npos
 		&& file.find("<PROGRAMVERSION:4>1.19") != std::string::npos, "header fields: %s", file.c_str());
 	CHECK(file[0] != '<', "header must not start with '<'");
 	size_t eoh = file.find("<EOH>");

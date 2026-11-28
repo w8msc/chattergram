@@ -10,7 +10,7 @@ Light / dark mode preference
 #include <QStyleFactory>
 #include <QStyleHints>
 
-namespace orthogram {
+namespace chattergram {
 
 namespace {
 

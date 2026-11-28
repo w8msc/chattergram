@@ -15,7 +15,7 @@ class QDoubleSpinBox;
 class QLineEdit;
 class QSpinBox;
 
-namespace orthogram {
+namespace chattergram {
 
 class SettingsDialog : public QDialog {
 	Q_OBJECT

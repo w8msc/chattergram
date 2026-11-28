@@ -7,7 +7,7 @@ Spectrum line plot above a scrolling waterfall
 #include <QImage>
 #include <QWidget>
 
-namespace orthogram {
+namespace chattergram {
 
 class SpectrumView : public QWidget {
 	Q_OBJECT

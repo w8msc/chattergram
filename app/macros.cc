@@ -8,7 +8,7 @@ Programmable macro buttons
 #include <QRegularExpression>
 #include <QSettings>
 
-namespace orthogram {
+namespace chattergram {
 
 const QList<MacroTag> &macro_tags() {
 	static const QList<MacroTag> tags = {

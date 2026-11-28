@@ -11,7 +11,7 @@ Call signs are links; clicking one selects that station for <CALL>.
 
 #include "settings.hh"
 
-namespace orthogram {
+namespace chattergram {
 
 // Turns selected text such as "dl1abc:" into a call sign ("DL1ABC"), or
 // returns an empty string if it isn't one Rattlegram can carry.

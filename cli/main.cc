@@ -1,5 +1,5 @@
 /*
-orthogram-cli: encode/decode WAV files, or send/listen on audio devices
+chattergram-cli: encode/decode WAV files, or send/listen on audio devices
 */
 
 #include <atomic>
@@ -22,17 +22,17 @@ orthogram-cli: encode/decode WAV files, or send/listen on audio devices
 #include "modem.hh"
 #include "wav.hh"
 
-using namespace orthogram;
+using namespace chattergram;
 
 namespace {
 
 const char *usage =
 	"usage:\n"
-	"  orthogram-cli encode [tx options] [-o FILE] [MESSAGE]\n"
-	"  orthogram-cli send   [tx options] [-d DEVICE] [MESSAGE]\n"
+	"  chattergram-cli encode [tx options] [-o FILE] [MESSAGE]\n"
+	"  chattergram-cli send   [tx options] [-d DEVICE] [MESSAGE]\n"
 	"      MESSAGE      UTF-8 text, at most 170 bytes; omit for a ping, '-' reads stdin\n"
 	"      -i FILE      read the message from a UTF-8 text file instead ('-' for stdin)\n"
-	"      -o FILE      output WAV (default: orthogram.wav, '-' for stdout)\n"
+	"      -o FILE      output WAV (default: chattergram.wav, '-' for stdout)\n"
 	"      -c CALL      call sign, up to 9 of A-Z 0-9 (default: ANONYMOUS)\n"
 	"      -r RATE      8000, 16000, 32000, 44100 or 48000\n"
 	"                   (default: 8000 for encode, 48000 for send)\n"
@@ -41,8 +41,8 @@ const char *usage =
 	"      -C CHANNEL   mono, left, right or analytic (default: mono)\n"
 	"      --fancy      append the call sign as a visual spectrogram header\n"
 	"\n"
-	"  orthogram-cli decode [rx options] FILE\n"
-	"  orthogram-cli listen [rx options] [-d DEVICE] [-r RATE]\n"
+	"  chattergram-cli decode [rx options] FILE\n"
+	"  chattergram-cli listen [rx options] [-d DEVICE] [-r RATE]\n"
 	"      FILE         input WAV, 16 bit PCM, mono or stereo ('-' for stdin)\n"
 	"      -C CHANNEL   mono, left, right, sum or analytic\n"
 	"                   (decode default: mono for mono files, sum for stereo files)\n"
@@ -55,14 +55,14 @@ const char *usage =
 	"      --band BAND  ADIF band for the log, e.g. 2m or 70cm\n"
 	"      --grid LOC   your Maidenhead locator for MY_GRIDSQUARE in the log\n"
 	"\n"
-	"  orthogram-cli devices\n"
+	"  chattergram-cli devices\n"
 	"      list audio input and output devices; pass a name to -d\n"
 	"\n"
 	"decode exits 0 if at least one message or ping was received, 1 otherwise.\n"
 	"listen runs until interrupted.\n";
 
 [[noreturn]] void die(const std::string &msg) {
-	std::cerr << "orthogram-cli: " << msg << std::endl;
+	std::cerr << "chattergram-cli: " << msg << std::endl;
 	std::exit(2);
 }
 
@@ -157,7 +157,7 @@ struct Options {
 	Channel channel = Channel::Mono;
 	std::string device;
 	// tx
-	std::string out = "orthogram.wav", call = "ANONYMOUS", message;
+	std::string out = "chattergram.wav", call = "ANONYMOUS", message;
 	bool have_message = false;
 	EncoderSettings settings;
 	// rx
@@ -327,7 +327,7 @@ int cmd_send(int argc, char **argv) {
 	if (!audio.play(std::move(samples), o.device, rate, channel_count(o.channel), err, note))
 		die(err);
 	if (!note.empty())
-		std::cerr << "orthogram-cli: " << note << std::endl;
+		std::cerr << "chattergram-cli: " << note << std::endl;
 	std::cerr << "sending " << seconds << " s at " << rate << " Hz via " << audio.backend() << std::endl;
 	while (!audio.playback_finished())
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -378,7 +378,7 @@ int cmd_listen(int argc, char **argv) {
 	if (!audio.start_capture(o.device, rate, ch, err, note))
 		die(err);
 	if (!note.empty())
-		std::cerr << "orthogram-cli: " << note << std::endl;
+		std::cerr << "chattergram-cli: " << note << std::endl;
 	std::cerr << "listening at " << rate << " Hz via " << audio.backend() << ", Ctrl-C to stop" << std::endl;
 	std::signal(SIGINT, [](int) { interrupted = true; });
 	std::signal(SIGTERM, [](int) { interrupted = true; });
@@ -400,8 +400,8 @@ int cmd_listen(int argc, char **argv) {
 		r.my_gridsquare = o.grid;
 		r.comment = ev.type == Event::Type::Ping ? "RX: ping" : "RX: " + ev.payload;
 		std::string err;
-		if (!adif_append(o.adif, r, ORTHOGRAM_VERSION, err))
-			std::cerr << "orthogram-cli: " << err << std::endl;
+		if (!adif_append(o.adif, r, CHATTERGRAM_VERSION, err))
+			std::cerr << "chattergram-cli: " << err << std::endl;
 	};
 	std::vector<int16_t> buf(frames_per_symbol(rate) * ch);
 	uint64_t overruns = 0;
@@ -413,7 +413,7 @@ int cmd_listen(int argc, char **argv) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(10));
 		if (audio.capture_overruns() != overruns) {
 			overruns = audio.capture_overruns();
-			std::cerr << "orthogram-cli: input overrun, " << overruns << " frames dropped so far" << std::endl;
+			std::cerr << "chattergram-cli: input overrun, " << overruns << " frames dropped so far" << std::endl;
 		}
 	}
 	audio.stop_capture();

@@ -6,7 +6,7 @@ Every segment comment quotes the plan it comes from.
 
 #include "band_plans.hh"
 
-namespace orthogram {
+namespace chattergram {
 
 namespace {
 

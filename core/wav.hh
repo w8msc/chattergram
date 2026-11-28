@@ -8,7 +8,7 @@ Minimal 16 bit PCM WAV reader and writer
 #include <string>
 #include <vector>
 
-namespace orthogram {
+namespace chattergram {
 
 struct Wav {
 	int rate = 0;

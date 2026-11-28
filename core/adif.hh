@@ -1,7 +1,7 @@
 /*
 ADIF (ADI format) log writer, per ADIF 3.1.8 (https://adif.org/318/ADIF_318.htm)
 
-OrthoGram transmits the COFDM signal of Rattlegram, logged as MODE OFDM. ADIF
+ChatterGram transmits the COFDM signal of Rattlegram, logged as MODE OFDM. ADIF
 3.1.8 lists only RIBBIT_PIX and RIBBIT_SMS as OFDM submodes, so no SUBMODE is
 written.
 
@@ -16,7 +16,7 @@ ADI is restricted to printable ASCII, so text is transliterated (ü -> u,
 #include <string_view>
 #include <vector>
 
-namespace orthogram {
+namespace chattergram {
 
 constexpr const char *kAdifVersion = "3.1.8";
 

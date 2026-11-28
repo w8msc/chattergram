@@ -14,7 +14,7 @@ Persistent application settings
 
 #include <algorithm>
 
-namespace orthogram {
+namespace chattergram {
 
 namespace {
 
@@ -148,7 +148,7 @@ QString Settings::default_adif_path() {
 	QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
 	if (docs.isEmpty())
 		docs = QDir::homePath();
-	return QDir(docs).filePath("OrthoGram/orthogram.adif");
+	return QDir(docs).filePath("ChatterGram/chattergram.adif");
 }
 
 QString Settings::adifPath() const {
@@ -156,7 +156,7 @@ QString Settings::adifPath() const {
 }
 
 QString Settings::default_message_log_path() const {
-	return QFileInfo(adifPath()).absoluteDir().filePath("orthogram-messages.txt");
+	return QFileInfo(adifPath()).absoluteDir().filePath("chattergram-messages.txt");
 }
 
 QString Settings::messageLogPath() const {
@@ -188,6 +188,16 @@ bool append_message_log(const QString &path, const LogEntry &e, QString &err) {
 	return true;
 }
 
+QString orthogram_settings_organization() {
+	// ChatterGram was previously called OrthoGram: organization
+	// "OrthoGram", domain "orthogram.org" (org.orthogram.OrthoGram.plist).
+#ifdef Q_OS_MACOS
+	return QStringLiteral("orthogram.org");
+#else
+	return QStringLiteral("OrthoGram");
+#endif
+}
+
 QString legacy_settings_organization() {
 	// Earlier builds used organization "aicodix", domain "aicodix.de". macOS
 	// stores settings by domain (de.aicodix.Rattlegram.plist), elsewhere by
@@ -211,12 +221,18 @@ bool migrate_settings(QSettings &from) {
 		return false;
 	for (const QString &k : keys)
 		to.setValue(k, from.value(k));
-	// Keep appending to the existing log rather than starting a new file.
+	// Keep appending to the existing log rather than starting a new file:
+	// the default log locations of OrthoGram and the Rattlegram build.
 	if (to.value("adif/path").toString().isEmpty()) {
 		QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-		QString old_log = QDir(docs.isEmpty() ? QDir::homePath() : docs).filePath("Rattlegram/rattlegram.adi");
-		if (QFile::exists(old_log))
-			to.setValue("adif/path", old_log);
+		QDir dir(docs.isEmpty() ? QDir::homePath() : docs);
+		for (const char *old : {"OrthoGram/orthogram.adif", "Rattlegram/rattlegram.adi"}) {
+			QString old_log = dir.filePath(old);
+			if (QFile::exists(old_log)) {
+				to.setValue("adif/path", old_log);
+				break;
+			}
+		}
 	}
 	to.sync();
 	return true;

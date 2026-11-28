@@ -6,7 +6,7 @@ Light / dark mode preference
 
 #include "settings.hh"
 
-namespace orthogram {
+namespace chattergram {
 
 // Applies the preference to the whole application. On macOS (and other
 // platforms that honour Qt's color scheme request) the native look switches;
