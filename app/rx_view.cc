@@ -95,11 +95,6 @@ RxView::RxView(QWidget *parent) : QTextEdit(parent) {
 	setFont(f);
 }
 
-void RxView::setEntries(const QList<LogEntry> &list) {
-	entries = list;
-	rebuild();
-}
-
 void RxView::append(const LogEntry &entry) {
 	entries.append(entry);
 	if (entries.size() > kMaxLogEntries) {

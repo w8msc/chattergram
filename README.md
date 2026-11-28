@@ -32,7 +32,7 @@ arm64 (Apple Silicon, Raspberry Pi) uses NEON automatically.
 
 ## App
 
-Receive pane on top (sent text in red; click a call sign to make it the
+Receive pane on top (empty at startup, holds this session only; sent text in red; click a call sign to make it the
 other station), transmit pane below (empty at startup; Cmd/Ctrl+Return transmits; text over
 170 bytes is split into several messages and queued), twelve macro buttons
 (F1-F12, right-click to edit) and the waterfall.
@@ -66,11 +66,20 @@ QSO_DATE_OFF, TIME_OFF, RST_SENT, RST_RCVD and GRIDSQUARE, then clears the
 call and all QSO fields. Optionally (off by default, since it would duplicate logged QSOs)
 every received message can be logged as well. Records go to an ADIF 3.1.8
 ADI file, by default
-`~/Documents/OrthoGram/orthogram.adi` (Settings → Station & Log; File →
+`~/Documents/OrthoGram/orthogram.adif` (Settings → Station & Log; File →
 Show ADIF Log File). Records use `MODE` `OFDM` without `SUBMODE`, since ADIF
 3.1.8 defines no submode for it. The message goes in `COMMENT`,
 transliterated to ASCII because ADI files are ASCII only. `FREQ`/`BAND` and
 `MY_GRIDSQUARE` are written when set.
+
+### Message log
+
+Every message sent and received, and info lines such as pings and logged
+QSOs, is appended as plain UTF-8 text with the time in UTC to
+`orthogram-messages.txt` in the ADIF log's folder, by default
+`~/Documents/OrthoGram/orthogram-messages.txt`. Choose another file under
+Settings → Station & Log → Message Log (the name always ends in `.txt`);
+File → Show Message Log File opens its folder.
 
 ## CLI
 
@@ -82,15 +91,15 @@ transliterated to ASCII because ADI files are ASCII only. `FREQ`/`BAND` and
     build/orthogram-cli send -c N0CALL "hello over the air"     # play on speakers
     build/orthogram-cli send -c N0CALL -i note.txt              # message from a text file
     build/orthogram-cli listen --json                           # decode from mic until Ctrl-C
-    build/orthogram-cli listen --adif log.adi --mycall N0CALL --freq 14.0705
+    build/orthogram-cli listen --adif log.adif --mycall N0CALL --freq 14.0705
 
 Supported sample rates: 8000, 16000, 32000, 44100, 48000 (WAV files at other
 rates must be resampled). Run `orthogram-cli --help` for all options.
 
 ## Migrating from the Rattlegram desktop build
 
-On first start OrthoGram copies settings, macros, the message log and any QSO
-in progress from the earlier Rattlegram desktop build, and keeps appending to
+On first start OrthoGram copies settings and macros
+from the earlier Rattlegram desktop build, and keeps appending to
 an existing `~/Documents/Rattlegram/rattlegram.adi`. The old settings are left
 untouched.
 

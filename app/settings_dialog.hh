@@ -40,7 +40,7 @@ private:
 	QCheckBox *repeater;
 	QComboBox *repeater_delay, *repeater_debounce;
 	QCheckBox *adif_log_messages, *adif_log_sent;
-	QLineEdit *adif_path, *my_grid;
+	QLineEdit *adif_path, *my_grid, *message_log_path;
 	QDoubleSpinBox *radio_freq;
 };
 

@@ -57,9 +57,17 @@ struct Settings {
 	double radio_freq_mhz = 0;  // dial frequency for FREQ/BAND, 0 = unknown
 	QString my_grid;            // Maidenhead locator for MY_GRIDSQUARE
 
+	// Plain text log of every message sent and received.
+	QString message_log_path;   // empty = default_message_log_path()
+
 	QString adifPath() const;
 
 	static QString default_adif_path();
+
+	// orthogram-messages.txt in the ADIF log's folder.
+	QString default_message_log_path() const;
+
+	QString messageLogPath() const;
 
 
 	EncoderSettings encoder() const {
@@ -93,10 +101,16 @@ struct LogEntry {
 	QString text;  // message body, empty for info lines
 };
 
-// Session log, oldest first.
-QList<LogEntry> load_log();
+// One message log line, UTF-8, time in UTC. Continuation lines of a
+// multi-line message are indented so each entry starts at column 0.
+QString message_log_line(const LogEntry &e);
 
-void save_log(const QList<LogEntry> &log);
+// Appends to the message log, creating the file and its folder as needed.
+bool append_message_log(const QString &path, const LogEntry &e, QString &err);
+
+// The receive pane holds this session only; this deletes history that
+// earlier builds saved between runs.
+void forget_saved_log();
 
 constexpr int kMaxLogEntries = 500;
 

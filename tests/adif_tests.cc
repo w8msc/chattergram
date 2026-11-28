@@ -132,7 +132,7 @@ int main() {
 	CHECK(rec.find("BAND") == std::string::npos, "unknown band written: %s", rec.c_str());
 	r.band.clear();
 
-	std::string path = "adif_test_dir/test.adi";
+	std::string path = "adif_test_dir/test.adif";
 	std::remove(path.c_str());
 	std::string err;
 	CHECK(adif_append(path, r, "1.19", err), "append 1: %s", err.c_str());

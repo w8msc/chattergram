@@ -6,6 +6,7 @@ Persistent application settings
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -79,6 +80,9 @@ void Settings::sanitize() {
 		radio_freq_mhz = 0;
 	repeater_delay = std::clamp(repeater_delay, 0, 60);
 	repeater_debounce = std::clamp(repeater_debounce, 0, 3600);
+	message_log_path = message_log_path.trimmed();
+	if (!message_log_path.isEmpty() && !message_log_path.endsWith(".txt", Qt::CaseInsensitive))
+		message_log_path += ".txt";
 }
 
 Settings Settings::load() {
@@ -110,6 +114,7 @@ Settings Settings::load() {
 	r.band_plan = s.value("bandPlan").toString() == "IARU_R1" ? BandPlan::IARU_R1 : BandPlan::US;
 	r.my_grid = s.value("myGrid", r.my_grid).toString();
 	s.endGroup();
+	r.message_log_path = s.value("messageLog/path", r.message_log_path).toString();
 	r.sanitize();
 	return r;
 }
@@ -136,65 +141,51 @@ void Settings::save() const {
 	s.setValue("bandPlan", band_plan == BandPlan::IARU_R1 ? "IARU_R1" : "US");
 	s.setValue("myGrid", my_grid);
 	s.endGroup();
+	s.setValue("messageLog/path", message_log_path);
 }
 
 QString Settings::default_adif_path() {
 	QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
 	if (docs.isEmpty())
 		docs = QDir::homePath();
-	return QDir(docs).filePath("OrthoGram/orthogram.adi");
+	return QDir(docs).filePath("OrthoGram/orthogram.adif");
 }
 
 QString Settings::adifPath() const {
 	return adif_path.isEmpty() ? default_adif_path() : adif_path;
 }
 
-namespace {
+QString Settings::default_message_log_path() const {
+	return QFileInfo(adifPath()).absoluteDir().filePath("orthogram-messages.txt");
+}
 
-QString kind_name(LogEntry::Kind k) {
-	switch (k) {
-		case LogEntry::Kind::Received:
-			return "rx";
-		case LogEntry::Kind::Sent:
-			return "tx";
-		case LogEntry::Kind::Info:
-			break;
+QString Settings::messageLogPath() const {
+	return message_log_path.isEmpty() ? default_message_log_path() : message_log_path;
+}
+
+QString message_log_line(const LogEntry &e) {
+	QString line = e.time.toUTC().toString("yyyy-MM-dd HH:mm:ss") + "Z  " + (e.call.isEmpty() ? "-" : e.call) + "  " + e.info;
+	if (!e.text.isEmpty()) {
+		QString body = e.text;
+		body.replace("\r\n", "\n").replace('\r', '\n').replace("\n", "\n    ");
+		line += ": " + body;
 	}
-	return "info";
+	return line + '\n';
 }
 
-LogEntry::Kind kind_from(const QString &s) {
-	if (s == "rx")
-		return LogEntry::Kind::Received;
-	if (s == "tx")
-		return LogEntry::Kind::Sent;
-	return LogEntry::Kind::Info;
-}
-
-// Earlier builds stored "yyyy-MM-dd HH:mm:ss - CALL - info[:\nmessage]",
-// newest first, like the Android app.
-QList<LogEntry> migrate(const QStringList &old) {
-	QList<LogEntry> log;
-	for (const QString &entry : old) {
-		QString header = entry.section('\n', 0, 0);
-		QString body = entry.section('\n', 1);
-		QStringList parts = header.split(" - ");
-		if (parts.size() < 3)
-			continue;
-		LogEntry e;
-		e.time = QDateTime::fromString(parts[0], "yyyy-MM-dd HH:mm:ss");
-		e.call = parts[1];
-		e.info = parts.mid(2).join(" - ");
-		if (e.info.endsWith(':'))
-			e.info.chop(1);
-		e.text = body;
-		bool sent = e.info == "Transmitted" || e.info == "Sent ping" || e.info == "Repeated";
-		e.kind = sent ? LogEntry::Kind::Sent : body.isEmpty() ? LogEntry::Kind::Info : LogEntry::Kind::Received;
-		log.prepend(e);
+bool append_message_log(const QString &path, const LogEntry &e, QString &err) {
+	QFileInfo info(path);
+	QDir().mkpath(info.absolutePath());
+	QFile f(path);
+	if (!f.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+		err = f.errorString();
+		return false;
 	}
-	return log;
-}
-
+	if (f.write(message_log_line(e).toUtf8()) < 0) {
+		err = f.errorString();
+		return false;
+	}
+	return true;
 }
 
 QString legacy_settings_organization() {
@@ -231,44 +222,10 @@ bool migrate_settings(QSettings &from) {
 	return true;
 }
 
-QList<LogEntry> load_log() {
+void forget_saved_log() {
 	QSettings s;
-	if (!s.contains("log") && s.contains("messages")) {
-		QList<LogEntry> log = migrate(s.value("messages").toStringList());
-		save_log(log);
-		s.remove("messages");
-		return log;
-	}
-	QList<LogEntry> log;
-	for (const QVariant &v : s.value("log").toList()) {
-		QVariantMap m = v.toMap();
-		LogEntry e;
-		e.time = m.value("time").toDateTime();
-		e.kind = kind_from(m.value("kind").toString());
-		e.call = m.value("call").toString();
-		e.info = m.value("info").toString();
-		e.text = m.value("text").toString();
-		log.append(e);
-	}
-	while (log.size() > kMaxLogEntries)
-		log.removeFirst();
-	return log;
-}
-
-void save_log(const QList<LogEntry> &log) {
-	QVariantList list;
-	for (const LogEntry &e : log) {
-		QVariantMap m;
-		m["time"] = e.time;
-		m["kind"] = kind_name(e.kind);
-		m["call"] = e.call;
-		m["info"] = e.info;
-		if (!e.text.isEmpty())
-			m["text"] = e.text;
-		list.append(m);
-	}
-	QSettings s;
-	s.setValue("log", list);
+	s.remove("log");
+	s.remove("messages");  // format of earlier builds
 }
 
 }

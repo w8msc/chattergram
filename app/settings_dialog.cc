@@ -189,7 +189,7 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	browse->setAutoDefault(false);
 	connect(browse, &QPushButton::clicked, this, [this] {
 		QString current = adif_path->text().isEmpty() ? Settings::default_adif_path() : adif_path->text();
-		QString f = QFileDialog::getSaveFileName(this, tr("ADIF Log File"), current, tr("ADIF files (*.adi *.adif)"),
+		QString f = QFileDialog::getSaveFileName(this, tr("ADIF Log File"), current, tr("ADIF files (*.adif *.adi)"),
 			nullptr, QFileDialog::DontConfirmOverwrite);
 		if (!f.isEmpty())
 			adif_path->setText(f);
@@ -221,6 +221,40 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	connect(adif_log_messages, &QCheckBox::toggled, adif_log_sent, &QCheckBox::setEnabled);
 	adif_log_sent->setEnabled(s.adif_log_messages);
 	station_page->addWidget(logbox);
+
+	auto *msgbox = new QGroupBox(tr("Message Log"), this);
+	auto *msg_form = new QFormLayout(msgbox);
+	auto *msg_row = new QHBoxLayout;
+	message_log_path = new QLineEdit(s.message_log_path, msgbox);
+	// The default follows the ADIF log's folder, also while it is edited here.
+	auto default_msg_path = [this] {
+		Settings t;
+		t.adif_path = adif_path->text().trimmed();
+		return t.default_message_log_path();
+	};
+	message_log_path->setPlaceholderText(default_msg_path());
+	connect(adif_path, &QLineEdit::textChanged, this, [this, default_msg_path] {
+		message_log_path->setPlaceholderText(default_msg_path());
+	});
+	msg_row->addWidget(message_log_path, 1);
+	auto *msg_browse = new QPushButton(tr("Choose…"), msgbox);
+	msg_browse->setAutoDefault(false);
+	connect(msg_browse, &QPushButton::clicked, this, [this, default_msg_path] {
+		QString current = message_log_path->text().isEmpty() ? default_msg_path() : message_log_path->text();
+		QString f = QFileDialog::getSaveFileName(this, tr("Message Log File"), current, tr("Text files (*.txt)"),
+			nullptr, QFileDialog::DontConfirmOverwrite);
+		if (f.isEmpty())
+			return;
+		if (!f.endsWith(".txt", Qt::CaseInsensitive))
+			f += ".txt";
+		message_log_path->setText(f);
+	});
+	msg_row->addWidget(msg_browse);
+	msg_form->addRow(tr("File:"), msg_row);
+	auto *msg_note = new QLabel(tr("Every message sent and received is appended here as plain text (UTC)."), msgbox);
+	msg_note->setEnabled(false);
+	msg_form->addRow(QString(), msg_note);
+	station_page->addWidget(msgbox);
 	station_page->addStretch(1);
 
 	auto *info = new QLabel(tr("Audio backend: %1").arg(backend), this);
@@ -277,6 +311,7 @@ Settings SettingsDialog::settings() const {
 	s.appearance = static_cast<Appearance>(appearance->currentData().toInt());
 	s.adif_log_messages = adif_log_messages->isChecked();
 	s.adif_path = adif_path->text().trimmed();
+	s.message_log_path = message_log_path->text().trimmed();
 	s.adif_log_sent = adif_log_sent->isChecked();
 	s.radio_freq_mhz = radio_freq->value();
 	return s;

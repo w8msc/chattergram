@@ -63,7 +63,8 @@ QString describe(const QString &shortcut_text, const QKeySequence &key) {
 }
 
 MainWindow::MainWindow(QWidget *parent)
-	: QMainWindow(parent), settings(Settings::load()), macros(load_macros()), entries(load_log()) {
+	: QMainWindow(parent), settings(Settings::load()), macros(load_macros()) {
+	forget_saved_log();
 	apply_appearance(settings.appearance);
 	setWindowTitle(QApplication::applicationDisplayName());
 
@@ -143,7 +144,6 @@ MainWindow::MainWindow(QWidget *parent)
 	splitter = new QSplitter(Qt::Vertical, central);
 	splitter->setChildrenCollapsible(false);
 	rx = new RxView(splitter);
-	rx->setEntries(entries);
 	connect(rx, &RxView::callClicked, this, &MainWindow::setOtherStation);
 	// The QSO fields don't exist yet here; they are created right after.
 	connect(rx, &RxView::gridSelected, this, [this](const QString &grid) {
@@ -311,6 +311,13 @@ void MainWindow::createMenus() {
 		QDir().mkpath(info.absolutePath());
 		QDesktopServices::openUrl(QUrl::fromLocalFile(info.absolutePath()));
 		setStatus(tr("ADIF log: %1%2").arg(QDir::toNativeSeparators(info.absoluteFilePath()),
+			info.exists() ? QString() : tr(" (created with the first message)")), true);
+	});
+	file->addAction(tr("Show &Message Log File"), this, [this] {
+		QFileInfo info(settings.messageLogPath());
+		QDir().mkpath(info.absolutePath());
+		QDesktopServices::openUrl(QUrl::fromLocalFile(info.absolutePath()));
+		setStatus(tr("Message log: %1%2").arg(QDir::toNativeSeparators(info.absoluteFilePath()),
 			info.exists() ? QString() : tr(" (created with the first message)")), true);
 	});
 	file->addSeparator();
@@ -636,7 +643,9 @@ void MainWindow::log(LogEntry::Kind kind, const QString &call, const QString &in
 	while (entries.size() > kMaxLogEntries)
 		entries.removeFirst();
 	rx->append(e);
-	save_log(entries);
+	QString err;
+	if (!append_message_log(settings.messageLogPath(), e, err))
+		setStatus(tr("Message log: %1").arg(err), true);
 }
 
 void MainWindow::logAdif(const QString &their_call, const QString &comment) {
@@ -736,16 +745,8 @@ QLayout *MainWindow::createQsoBar(QWidget *parent) {
 	connect(log_button, &QPushButton::clicked, this, &MainWindow::logQso);
 	row2->addWidget(log_button);
 
-	// Restore a QSO in progress.
-	QSettings s;
-	// The other station's call sign always starts blank.
-	s.remove("qso/call");
-	qso_date->setText(s.value("qso/date").toString());
-	qso_start->setText(s.value("qso/start").toString());
-	qso_end->setText(s.value("qso/end").toString());
-	qso_rst_sent->setText(s.value("qso/rstSent").toString());
-	qso_rst_rcvd->setText(s.value("qso/rstRcvd").toString());
-	qso_grid->setText(s.value("qso/grid").toString());
+	// Every QSO field starts blank; drop values older builds saved on quit.
+	QSettings().remove("qso");
 	return grid_layout;
 }
 
@@ -944,7 +945,6 @@ void MainWindow::clearReceivePane() {
 	}
 	entries.clear();
 	rx->clearAll();
-	save_log(entries);
 }
 
 void MainWindow::about() {
@@ -964,12 +964,6 @@ void MainWindow::about() {
 void MainWindow::closeEvent(QCloseEvent *event) {
 	settings.save();
 	QSettings s;
-	s.setValue("qso/date", blank(qso_date) ? QString() : qso_date->text());
-	s.setValue("qso/start", blank(qso_start) ? QString() : qso_start->text());
-	s.setValue("qso/end", blank(qso_end) ? QString() : qso_end->text());
-	s.setValue("qso/rstSent", qso_rst_sent->text());
-	s.setValue("qso/rstRcvd", qso_rst_rcvd->text());
-	s.setValue("qso/grid", qso_grid->text());
 	s.setValue("window/geometry", saveGeometry());
 	s.setValue("window/splitter", splitter->saveState());
 	event->accept();

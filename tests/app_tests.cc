@@ -1,5 +1,5 @@
 /*
-Tests for the desktop app: macro expansion, log migration, and a smoke test
+Tests for the desktop app: macro expansion, settings migration, and a smoke test
 of the main window rendered offscreen.
 
 Uses its own QSettings domain so the real app's settings are never touched.
@@ -86,7 +86,6 @@ void test_settings_migration() {
 	CHECK(migrate_settings(old), "nothing migrated");
 	CHECK(QSettings().value("callSign").toString() == "W1AW" && QSettings().value("adif/band").toString() == "70cm",
 		"settings not copied");
-	CHECK(load_log().size() == 1, "log not carried over");
 	CHECK(old.value("callSign").toString() == "W1AW", "old store modified");
 	old.setValue("callSign", "K1ABC");
 	CHECK(!migrate_settings(old) && QSettings().value("callSign").toString() == "W1AW", "migrated twice");
@@ -94,24 +93,43 @@ void test_settings_migration() {
 	now.clear();
 }
 
-void test_log_migration() {
-	QSettings s;
-	s.clear();
-	s.setValue("messages", QStringList{
-		"2026-11-26 22:29:34 - TEST2 - Received:\nline one\nline two",
-		"2026-11-26 22:29:20 - ANONYMOUS - Transmitted:\nthis is a test",
-		"2026-11-26 22:28:00 - PING1 - Got ping",
-	});
-	QList<LogEntry> log = load_log();
-	CHECK(log.size() == 3, "migrated %d entries", int(log.size()));
-	if (log.size() == 3) {
-		CHECK(log[0].call == "PING1" && log[0].kind == LogEntry::Kind::Info && log[0].text.isEmpty(), "ping entry wrong");
-		CHECK(log[1].kind == LogEntry::Kind::Sent && log[1].text == "this is a test", "sent entry wrong");
-		CHECK(log[2].kind == LogEntry::Kind::Received && log[2].text == "line one\nline two"
-			&& log[2].info == "Received" && log[2].time.isValid(), "received entry wrong");
-	}
-	CHECK(!s.contains("messages") && s.contains("log"), "old key not migrated");
-	CHECK(load_log().size() == 3, "migrated log did not round trip");
+void test_message_log() {
+	LogEntry e;
+	e.time = QDateTime(QDate(2026, 11, 27), QTime(21, 30, 5), QTimeZone::UTC);
+	e.kind = LogEntry::Kind::Received;
+	e.call = "DL1ABC";
+	e.info = "Received";
+	e.text = "line one\r\nline two";
+	QString line = message_log_line(e);
+	CHECK(line == "2026-11-27 21:30:05Z  DL1ABC  Received: line one\n    line two\n", "line '%s'", qPrintable(line));
+	LogEntry ping;
+	ping.time = e.time;
+	ping.info = "Got ping";
+	CHECK(message_log_line(ping) == "2026-11-27 21:30:05Z  -  Got ping\n", "info line '%s'",
+		qPrintable(message_log_line(ping)));
+
+	QDir("message_log_test").removeRecursively();
+	QString path = QDir::current().absoluteFilePath("message_log_test/sub/messages.txt");
+	QString err;
+	CHECK(append_message_log(path, e, err) && append_message_log(path, ping, err), "append failed: %s", qPrintable(err));
+	QFile f(path);
+	CHECK(f.open(QIODevice::ReadOnly) && QString::fromUtf8(f.readAll()) == line + message_log_line(ping),
+		"message log file contents wrong");
+	f.close();
+	QDir("message_log_test").removeRecursively();
+
+	Settings st;
+	st.adif_path = "/tmp/somewhere/log.adif";
+	CHECK(st.messageLogPath() == "/tmp/somewhere/orthogram-messages.txt", "default path '%s'",
+		qPrintable(st.messageLogPath()));
+	CHECK(Settings().messageLogPath().endsWith("OrthoGram/orthogram-messages.txt"), "default path '%s'",
+		qPrintable(Settings().messageLogPath()));
+	st.message_log_path = " /tmp/mine/chat ";
+	st.sanitize();
+	CHECK(st.messageLogPath() == "/tmp/mine/chat.txt", "extension not enforced: '%s'", qPrintable(st.messageLogPath()));
+	st.message_log_path = "/tmp/mine/chat.TXT";
+	st.sanitize();
+	CHECK(st.message_log_path == "/tmp/mine/chat.TXT", "extension doubled");
 }
 
 QPushButton *button_starting_with(QWidget *root, const QString &prefix) {
@@ -134,7 +152,7 @@ int main(int argc, char **argv) {
 
 	test_macros();
 	test_settings_migration();
-	test_log_migration();
+	test_message_log();
 
 	CHECK(call_sign_from_text("dl1abc") == "DL1ABC", "plain");
 	CHECK(call_sign_from_text("  DL1ABC: ") == "DL1ABC", "punctuation: '%s'", qPrintable(call_sign_from_text("  DL1ABC: ")));
@@ -162,8 +180,14 @@ int main(int argc, char **argv) {
 		s.setValue("callSign", "N0CALL");
 		s.setValue("draftText", "left over from an old build");
 		s.setValue("qso/call", "OLD1CALL");
-		QFile::remove("app_test_log.adi");
-		s.setValue("adif/path", QDir::current().absoluteFilePath("app_test_log.adi"));
+		s.setValue("qso/date", "2020-01-01");
+		s.setValue("qso/start", "12:00:00");
+		s.setValue("qso/rstSent", "59");
+		s.setValue("qso/grid", "FN31");
+		s.setValue("log", QVariantList{QVariantMap{{"kind", "tx"}, {"call", "OLD1CALL"}, {"text", "old history"}}});
+		s.setValue("messages", QStringList{"2026-11-26 22:29:20 - OLD1CALL - Transmitted:\nold history"});
+		QFile::remove("app_test_log.adif");
+		s.setValue("adif/path", QDir::current().absoluteFilePath("app_test_log.adif"));
 	}
 	MainWindow window;
 	window.resize(820, 760);
@@ -175,9 +199,15 @@ int main(int argc, char **argv) {
 	CHECK(tx && tx->toPlainText().isEmpty(), "transmit pane not empty at startup");
 	CHECK(other && other->text().isEmpty(), "other station call sign not blank at startup: '%s'",
 		other ? qPrintable(other->text()) : "");
+	for (auto *e : window.findChildren<QLineEdit *>())
+		CHECK(QString(e->text()).remove(QChar('-')).remove(QChar(':')).trimmed().isEmpty(), "field '%s' not blank at startup: '%s'",
+			qPrintable(e->placeholderText()), qPrintable(e->text()));
+	CHECK(!QSettings().contains("qso/date") && !QSettings().contains("qso/grid"), "old QSO fields not removed");
 	CHECK(!QSettings().contains("draftText"), "old draft not removed");
 	auto *rx = window.findChild<QTextEdit *>();
-	CHECK(rx && rx->toPlainText().contains("this is a test"), "receive pane does not show the migrated log");
+	CHECK(rx && rx->toPlainText().isEmpty(), "receive pane not empty at startup: '%s'",
+		rx ? qPrintable(rx->toPlainText()) : "");
+	CHECK(!QSettings().contains("log") && !QSettings().contains("messages"), "saved history not removed");
 	CHECK(window.findChildren<QPushButton *>().size() >= kMacroCount + 4, "macro buttons missing");
 
 	if (tx && other) {
@@ -269,7 +299,7 @@ int main(int argc, char **argv) {
 		CHECK(date && start && end && log_button && other, "QSO fields missing");
 		if (date && start && end && log_button && other) {
 			auto read_log = [] {
-				QFile f("app_test_log.adi");
+				QFile f("app_test_log.adif");
 				return f.open(QIODevice::ReadOnly) ? QString::fromLatin1(f.readAll()) : QString();
 			};
 			other->clear();
@@ -310,7 +340,8 @@ int main(int argc, char **argv) {
 			log_button->click();
 			CHECK(!read_log().contains("G4XYZ") && other->text() == "G4XYZ", "invalid time accepted");
 			other->setText("DL1ABC");
-			QFile::remove("app_test_log.adi");
+			QFile::remove("app_test_log.adif");
+			QFile::remove("orthogram-messages.txt");
 		}
 	}
 

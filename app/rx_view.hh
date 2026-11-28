@@ -30,7 +30,6 @@ class RxView : public QTextEdit {
 public:
 	explicit RxView(QWidget *parent = nullptr);
 
-	void setEntries(const QList<LogEntry> &entries);
 
 	void append(const LogEntry &entry);
 
