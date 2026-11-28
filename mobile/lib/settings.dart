@@ -112,6 +112,18 @@ class Settings {
   List<Macro> get macros => macroSets[service]!;
   set macros(List<Macro> m) => macroSets[service] = m;
 
+  /// FRS and GMRS channel, kept per service, e.g. '15R'; empty = not set.
+  final Map<RadioService, String> channels = {
+    RadioService.gmrs: '',
+    RadioService.frs: '',
+  };
+
+  /// The channel of the selected service ('' for ham, which uses bands).
+  String get channel => channels[service] ?? '';
+  set channel(String name) {
+    if (service != RadioService.ham) channels[service] = name;
+  }
+
   /// The grid square, which only ham uses (macros, display).
   String get stationGrid => service == RadioService.ham ? grid : '';
 
@@ -163,6 +175,8 @@ class Settings {
       if (!validCallSign(c) || c == anonymousCall) s.callSigns[r] = '';
     }
     if (s.grid.isNotEmpty && !_gridPattern.hasMatch(s.grid)) s.grid = '';
+    s.channels[RadioService.gmrs] = p.getString('gmrsChannel') ?? '';
+    s.channels[RadioService.frs] = p.getString('frsChannel') ?? '';
     if (s.carrier < 1000 || s.carrier > 3000) s.carrier = 1500;
     s.carrier -= s.carrier % 50;
     if (!noiseChoices.containsKey(s.noiseSymbols)) s.noiseSymbols = 6;
@@ -192,6 +206,8 @@ class Settings {
     await p.setString('gmrsCallSign', callSigns[RadioService.gmrs]!);
     await p.setString('frsCallSign', callSigns[RadioService.frs]!);
     await p.setString('grid', grid);
+    await p.setString('gmrsChannel', channels[RadioService.gmrs]!);
+    await p.setString('frsChannel', channels[RadioService.frs]!);
     await p.setInt('carrier', carrier);
     await p.setInt('noiseSymbols', noiseSymbols);
     await p.setBool('fancyHeader', fancyHeader);

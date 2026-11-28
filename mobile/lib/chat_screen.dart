@@ -187,6 +187,50 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// Bottom sheet listing the FRS or GMRS channels.
+  Future<void> _pickChannel() async {
+    final service = state.settings.service;
+    String f(double mhz) => mhz.toStringAsFixed(4);
+    String watts(double w) => w < 1 ? '0.5 W' : '${w.round()} W';
+    final choice = await showModalBottomSheet<RadioChannel>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        maxChildSize: 0.9,
+        builder: (context, scroll) => ListView(
+          controller: scroll,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                '${service.short} channel',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            for (final c in state.channels)
+              ListTile(
+                leading: CircleAvatar(child: Text(c.name)),
+                title: Text('${f(c.mhz)} MHz'),
+                subtitle: Text(
+                  c.repeater
+                      ? 'Repeater: transmit ${f(c.txMhz)} MHz, up to ${watts(c.maxWatts)}'
+                      : 'Up to ${watts(c.maxWatts)}',
+                ),
+                trailing: c.name == state.settings.channel
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () => Navigator.pop(context, c),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (choice != null) await state.setChannel(choice);
+  }
+
   /// Stops transmitting, releases the microphone and closes the app.
   Future<void> _quit() async {
     if (state.busy || state.queued > 0) {
@@ -382,7 +426,11 @@ class _ChatScreenState extends State<ChatScreen> {
                         )
                       : const SizedBox(width: double.infinity),
                 ),
-                _OtherStationBar(state: state, onEdit: _editOtherCall),
+                _OtherStationBar(
+                  state: state,
+                  onEdit: _editOtherCall,
+                  onChannel: _pickChannel,
+                ),
                 Expanded(
                   child: _MessageList(
                     state: state,
@@ -472,10 +520,15 @@ class _TxIndicator extends StatelessWidget {
 }
 
 class _OtherStationBar extends StatelessWidget {
-  const _OtherStationBar({required this.state, required this.onEdit});
+  const _OtherStationBar({
+    required this.state,
+    required this.onEdit,
+    required this.onChannel,
+  });
 
   final AppState state;
   final VoidCallback onEdit;
+  final VoidCallback onChannel;
 
   @override
   Widget build(BuildContext context) {
@@ -494,6 +547,9 @@ class _OtherStationBar extends StatelessWidget {
                 child: Text(
                   has
                       ? 'Working ${state.otherCall}'
+                      // Short when the channel button shares the row.
+                      : state.channels.isNotEmpty
+                      ? 'No other station'
                       : 'No other station – tap a message or here',
                   style: TextStyle(fontWeight: has ? FontWeight.bold : null),
                 ),
@@ -504,6 +560,19 @@ class _OtherStationBar extends StatelessWidget {
                   tooltip: 'Clear',
                   icon: const Icon(Icons.close, size: 18),
                   onPressed: () => state.setOtherCall(''),
+                ),
+              // FRS and GMRS: the channel the radio is on.
+              if (state.channels.isNotEmpty)
+                ActionChip(
+                  visualDensity: VisualDensity.compact,
+                  avatar: const Icon(Icons.radio, size: 16),
+                  label: Text(
+                    state.currentChannel == null
+                        ? 'Channel ▾'
+                        : 'Ch ${state.currentChannel!.name} ▾',
+                  ),
+                  tooltip: 'Choose the ${state.settings.service.short} channel',
+                  onPressed: onChannel,
                 ),
             ],
           ),

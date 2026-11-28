@@ -50,6 +50,38 @@ String messageLogLine(ChatMessage m) {
 class AppState extends ChangeNotifier {
   AppState(this.settings, this.engine) {
     _subscription = engine.events.listen(_onEvent);
+    // Drop a stored channel the service doesn't have.
+    for (final r in [RadioService.gmrs, RadioService.frs]) {
+      final names = channelsFor(r).map((c) => c.name);
+      if (!names.contains(settings.channels[r])) settings.channels[r] = '';
+    }
+  }
+
+  /// The FRS or GMRS channel list; empty for ham, which uses bands.
+  List<RadioChannel> channelsFor(RadioService r) => r == RadioService.ham
+      ? const []
+      : engine.channels(gmrs: r == RadioService.gmrs);
+
+  List<RadioChannel> get channels => channelsFor(settings.service);
+
+  /// The selected channel of the current service, or null.
+  RadioChannel? get currentChannel {
+    for (final c in channels) {
+      if (c.name == settings.channel) return c;
+    }
+    return null;
+  }
+
+  Future<void> setChannel(RadioChannel c) async {
+    settings.channel = c.name;
+    await settings.save();
+    final service = settings.service.short;
+    String f(double mhz) => mhz.toStringAsFixed(4);
+    setStatus(
+      c.repeater
+          ? 'Set your radio to $service repeater channel ${c.name}: receive ${f(c.mhz)}, transmit ${f(c.txMhz)} MHz'
+          : 'Set your radio to $service channel ${c.name} (${f(c.mhz)} MHz)',
+    );
   }
 
   static const queueGap = Duration(milliseconds: 750);

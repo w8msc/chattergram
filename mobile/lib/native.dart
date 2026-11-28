@@ -126,7 +126,12 @@ class _Lib {
               Pointer<Int32>,
               int,
             )
-          >('cg_split');
+          >('cg_split'),
+      channels = l
+          .lookupFunction<
+            Int32 Function(Int32, Pointer<_CgChannel>, Int32),
+            int Function(int, Pointer<_CgChannel>, int)
+          >('cg_channels');
 
   final int Function(int) start;
   final void Function() stop;
@@ -137,6 +142,30 @@ class _Lib {
   final int Function(Pointer<Uint32>, Pointer<Uint64>) spectrogram;
   final int Function(Pointer<Uint8>, int, Pointer<Int32>, Pointer<Int32>, int)
   split;
+  final int Function(int, Pointer<_CgChannel>, int) channels;
+}
+
+final class _CgChannel extends Struct {
+  @Array(8)
+  external Array<Uint8> name;
+  @Double()
+  external double mhz;
+  @Double()
+  external double txMhz;
+  @Double()
+  external double maxWatts;
+}
+
+/// An FRS or GMRS channel (US), as in the desktop app's Channel dropdown.
+class RadioChannel {
+  const RadioChannel(this.name, this.mhz, this.txMhz, this.maxWatts);
+
+  final String name; // "1".."22", "15R".."22R"
+  final double mhz; // receive, and transmit on simplex channels
+  final double txMhz; // transmit (differs on repeater channels)
+  final double maxWatts;
+
+  bool get repeater => txMhz != mhz;
 }
 
 /// The native engine. Events are polled every 20 ms and delivered on [events].
@@ -199,6 +228,29 @@ class ModemEngine {
   }
 
   void abort() => _lib.abort();
+
+  final _channelCache = <bool, List<RadioChannel>>{};
+
+  /// FRS channels 1-22, or for [gmrs] also the repeater channels 15R-22R.
+  List<RadioChannel> channels({required bool gmrs}) =>
+      _channelCache.putIfAbsent(gmrs, () {
+        const max = 64;
+        final out = calloc<_CgChannel>(max);
+        try {
+          final n = _lib.channels(gmrs ? 1 : 0, out, max);
+          return [
+            for (var i = 0; i < n && i < max; ++i)
+              RadioChannel(
+                _cString(out[i].name, 8),
+                out[i].mhz,
+                out[i].txMhz,
+                out[i].maxWatts,
+              ),
+          ];
+        } finally {
+          calloc.free(out);
+        }
+      });
 
   /// Splits text into transmissions of at most [payloadMax] bytes, as the
   /// desktop app does: after a newline, else at a space, never inside a

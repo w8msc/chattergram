@@ -79,6 +79,20 @@ CG_EXPORT int32_t cg_spectrogram(uint32_t *pixels, uint64_t *serial);
 // `max` (start, length) byte ranges and returns how many there are.
 CG_EXPORT int32_t cg_split(const uint8_t *text, int32_t len, int32_t *starts, int32_t *lengths, int32_t max);
 
+// FRS and GMRS channels (US), from core/band_plans.
+enum { CG_SERVICE_FRS = 0, CG_SERVICE_GMRS = 1 };
+
+typedef struct {
+	char name[8];     // "1".."22", "15R".."22R"
+	double mhz;       // receive frequency, and transmit on simplex channels
+	double tx_mhz;    // transmit frequency (differs on repeater channels)
+	double max_watts; // power limit
+} cg_channel;
+
+// Copies up to `max` channels of the service into `out` and returns how
+// many the service has.
+CG_EXPORT int32_t cg_channels(int32_t service, cg_channel *out, int32_t max);
+
 // 1 if the call sign can be transmitted.
 CG_EXPORT int32_t cg_valid_call(const char *call_sign);
 

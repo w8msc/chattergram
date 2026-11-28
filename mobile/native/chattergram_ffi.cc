@@ -20,6 +20,7 @@ through locked queues.
 
 #include "adif.hh"
 #include "audio_engine.hh"
+#include "band_plans.hh"
 #include "modem.hh"
 
 using namespace chattergram;
@@ -305,6 +306,21 @@ int32_t cg_split(const uint8_t *text, int32_t len, int32_t *starts, int32_t *len
 		++n;
 	}
 	return n;
+}
+
+int32_t cg_channels(int32_t service, cg_channel *out, int32_t max) {
+	const auto &channels = service_channels(service == CG_SERVICE_GMRS ? PersonalRadioService::GMRS
+		: PersonalRadioService::FRS);
+	for (int32_t i = 0; out && i < max && i < int32_t(channels.size()); ++i) {
+		const RadioChannel &c = channels[i];
+		cg_channel &o = out[i];
+		o = cg_channel{};
+		copy_text(o.name, sizeof o.name, c.name);
+		o.mhz = c.mhz;
+		o.tx_mhz = c.tx_mhz;
+		o.max_watts = c.max_watts;
+	}
+	return int32_t(channels.size());
 }
 
 int32_t cg_valid_call(const char *call_sign) {
