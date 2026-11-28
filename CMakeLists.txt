@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 # ChatterGram: desktop COFDM text messenger, over-the-air compatible with
 # Rattlegram, whose DSP core it shares.
-project(chattergram VERSION 0.1.16 LANGUAGES C CXX)
+project(chattergram VERSION 0.1.17 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -119,6 +119,9 @@ if(CHATTERGRAM_BUILD_TESTS)
 	add_test(NAME cli_encode
 		COMMAND chattergram-cli encode -c N0CALL -o cli_test.wav "hello from the cli")
 	add_test(NAME cli_decode COMMAND chattergram-cli decode cli_test.wav)
+	# No anonymous transmissions: -c CALL is required.
+	add_test(NAME cli_encode_needs_call COMMAND chattergram-cli encode -o cli_test_nocall.wav "hi")
+	set_tests_properties(cli_encode_needs_call PROPERTIES WILL_FAIL TRUE)
 	set_tests_properties(cli_decode PROPERTIES
 		DEPENDS cli_encode
 		PASS_REGULAR_EXPRESSION "\\[N0CALL\\] hello from the cli")

@@ -101,10 +101,13 @@ matching palette.
 ### Bands and frequency presets
 
 The top bar has a Band dropdown and, next to it, five FM and five USB
-frequency presets for that band. Which bands and presets are offered
-depends on Settings → Station & Log → Band plan: US (ARRL, default) or IARU
-Region 1. Presets sit in data, digital or experimental segments of those
-plans, clear of calling frequencies, APRS, beacons and FT8; the sources and
+frequency presets for that band, from the US (ARRL) band plan: every preset
+lies inside a US amateur allocation (47 CFR 97.301). Other regions are shown
+greyed out under Settings → Station & Log → Band plan and will be added
+later (the IARU Region 1 plan is in `core/band_plans.cc` but has bands, such
+as 4 m, that US stations may not use). Presets sit in data, digital or
+experimental segments of the plan, clear of calling frequencies, APRS,
+beacons and FT8; the sources and
 segments are listed in `core/band_plans.cc`. The chosen frequency is logged
 as FREQ. Local band plans and coordination take precedence.
 
@@ -171,8 +174,9 @@ then `sudo udevadm control --reload && sudo udevadm trigger` and replug.
     build/chattergram-cli listen --json                           # decode from mic until Ctrl-C
     build/chattergram-cli listen --adif log.adif --mycall N0CALL --freq 14.0705
 
-Supported sample rates: 8000, 16000, 32000, 44100, 48000 (WAV files at other
-rates must be resampled). Run `chattergram-cli --help` for all options.
+`-c CALL` (your call sign) is required for `encode` and `send`: there is no
+anonymous default. Supported sample rates: 8000, 16000, 32000, 44100, 48000
+(WAV files at other rates must be resampled). Run `chattergram-cli --help` for all options.
 
 ## Migrating from OrthoGram or the Rattlegram desktop build
 

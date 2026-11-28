@@ -164,7 +164,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             SegmentedButton<bool>(
               segments: const [
                 ButtonSegment(value: false, label: Text('US (ARRL)')),
-                ButtonSegment(value: true, label: Text('IARU Region 1')),
+                // Greyed out until other regions are added.
+                ButtonSegment(
+                  value: true,
+                  label: Text('IARU Region 1 (later)'),
+                  enabled: false,
+                ),
               ],
               selected: {_iaru},
               onSelectionChanged: (v) => setState(() => _iaru = v.first),

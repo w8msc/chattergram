@@ -17,6 +17,7 @@ Preferences: call sign, transmit, receive and PTT settings
 #include <QPushButton>
 #include <QRegularExpressionValidator>
 #include <QSpinBox>
+#include <QStandardItemModel>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -120,8 +121,17 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	band_plan = new QComboBox(station);
 	for (BandPlan p : {BandPlan::US, BandPlan::IARU_R1})
 		band_plan->addItem(QString::fromLatin1(band_plan_name(p)), static_cast<int>(p));
-	band_plan->setCurrentIndex(band_plan->findData(static_cast<int>(s.band_plan)));
-	band_plan->setToolTip(tr("Decides which bands and frequency presets the main window offers."));
+	// Only frequencies open to US amateurs for now; other regions are shown
+	// greyed out until they are added (Region 1 has bands, such as 4 m,
+	// that US stations may not use).
+	if (auto *model = qobject_cast<QStandardItemModel *>(band_plan->model())) {
+		QStandardItem *r1 = model->item(band_plan->findData(static_cast<int>(BandPlan::IARU_R1)));
+		r1->setEnabled(false);
+		r1->setText(tr("%1 (coming later)").arg(r1->text()));
+	}
+	band_plan->setCurrentIndex(band_plan->findData(static_cast<int>(BandPlan::US)));
+	band_plan->setToolTip(tr("Decides which bands and frequency presets the main window offers. "
+		"Only the US band plan is available for now."));
 	station_form->addRow(tr("Band plan:"), band_plan);
 	station_page->addWidget(station);
 
@@ -409,7 +419,7 @@ Settings SettingsDialog::settings() const {
 	s.ptt.lead_ms = ptt_lead->value();
 	s.ptt.tail_ms = ptt_tail->value();
 	s.my_grid = my_grid->text();
-	s.band_plan = static_cast<BandPlan>(band_plan->currentData().toInt());
+	s.band_plan = BandPlan::US; // the only plan offered for now
 	s.appearance = static_cast<Appearance>(appearance->currentData().toInt());
 	s.adif_log_messages = adif_log_messages->isChecked();
 	s.adif_path = adif_path->text().trimmed();

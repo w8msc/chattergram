@@ -405,7 +405,6 @@ class ModemEngine {
         }
       });
 
-
   /// Splits text into transmissions of at most [payloadMax] bytes, as the
   /// desktop app does: after a newline, else at a space, never inside a
   /// UTF-8 sequence.

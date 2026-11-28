@@ -17,6 +17,7 @@ Optionally pass a path to save a screenshot of the main window.
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
+#include <QStandardItemModel>
 #include <QTextEdit>
 #include <QTimeZone>
 #include <QTimer>
@@ -166,6 +167,26 @@ void test_ptt_settings() {
 	s.remove("ptt");
 }
 
+void test_us_band_plan_only() {
+	// Only frequencies open to US amateurs for now.
+	QSettings().setValue("adif/bandPlan", "IARU_R1");
+	CHECK(Settings::load().band_plan == BandPlan::US, "Region 1 band plan loaded");
+	QSettings().remove("adif/bandPlan");
+	SettingsDialog dialog(Settings::load(), {"Default"}, {"Default"}, "test");
+	QComboBox *plan = nullptr;
+	for (auto *c : dialog.findChildren<QComboBox *>())
+		if (c->findData(static_cast<int>(BandPlan::IARU_R1)) >= 0)
+			plan = c;
+	CHECK(plan, "band plan dropdown missing");
+	if (!plan)
+		return;
+	auto *model = qobject_cast<QStandardItemModel *>(plan->model());
+	int r1 = plan->findData(static_cast<int>(BandPlan::IARU_R1));
+	CHECK(model && !model->item(r1)->isEnabled(), "Region 1 can be chosen");
+	CHECK(plan->currentData().toInt() == static_cast<int>(BandPlan::US), "US plan not selected");
+	CHECK(dialog.settings().band_plan == BandPlan::US, "dialog returns another plan");
+}
+
 void test_qso_time_entry() {
 	CHECK(normalize_qso_date("20261128") == "2026-11-28", "date digits");
 	CHECK(normalize_qso_date("2026-11-28") == "2026-11-28", "date kept");
@@ -218,6 +239,7 @@ int main(int argc, char **argv) {
 	test_ptt_settings();
 	test_station_required();
 	test_qso_time_entry();
+	test_us_band_plan_only();
 
 	CHECK(call_sign_from_text("dl1abc") == "DL1ABC", "plain");
 	CHECK(call_sign_from_text("  DL1ABC: ") == "DL1ABC", "punctuation: '%s'", qPrintable(call_sign_from_text("  DL1ABC: ")));

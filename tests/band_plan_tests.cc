@@ -84,6 +84,30 @@ int main() {
 	check_plan(BandPlan::IARU_R1, r1_avoid, sizeof(r1_avoid) / sizeof(*r1_avoid));
 	CHECK(band_presets(BandPlan::US, "4m") == nullptr, "4m is not a US band");
 	CHECK(band_presets(BandPlan::IARU_R1, "1.25m") == nullptr, "1.25m is not a Region 1 band");
+	// Every US preset is open to US amateurs (47 CFR 97.301): FM channel or
+	// USB signal (dial + 0.7 to 2.3 kHz) inside a US allocation. Region 1
+	// has bands that aren't (4 m, parts of 13 cm), which is why the apps
+	// offer only the US plan for now.
+	struct Range { double lo, hi; };
+	const Range us[] = {{50, 54}, {144, 148}, {222, 225}, {420, 450}, {902, 928}, {1240, 1300},
+		{2300, 2310}, {2390, 2450}};
+	for (const BandPresets &b : band_plan(BandPlan::US)) {
+		for (const auto *list : {&b.fm, &b.usb}) {
+			for (const FrequencyPreset &p : *list) {
+				double lo = p.mode == RadioMode::FM ? p.mhz - 0.006 : p.mhz + 0.0007;
+				double hi = p.mode == RadioMode::FM ? p.mhz + 0.006 : p.mhz + 0.0023;
+				bool inside = false;
+				for (const Range &r : us)
+					inside |= lo >= r.lo && hi <= r.hi;
+				CHECK(inside, "US %s preset %.4f MHz outside US amateur allocations", b.band.c_str(), p.mhz);
+			}
+		}
+	}
+	bool r1_outside = false;
+	for (const BandPresets &b : band_plan(BandPlan::IARU_R1))
+		r1_outside |= b.band == "4m";
+	CHECK(r1_outside, "Region 1 plan lost its 4 m band (update the note above)");
+
 	std::printf("%d/%d checks passed\n", checks - failures, checks);
 	return failures ? 1 : 0;
 }

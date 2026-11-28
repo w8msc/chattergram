@@ -154,7 +154,9 @@ Settings Settings::load() {
 	r.adif_log_sent = s.value("logSent", r.adif_log_sent).toBool();
 	r.radio_freq_mhz = s.value("radioFrequency", r.radio_freq_mhz).toDouble();
 	r.band = s.value("band", r.band).toString();
-	r.band_plan = s.value("bandPlan").toString() == "IARU_R1" ? BandPlan::IARU_R1 : BandPlan::US;
+	// Only the US band plan is offered for now: a saved Region 1 choice falls
+	// back to it, so no out-of-band presets for US stations.
+	r.band_plan = BandPlan::US;
 	r.my_grid = s.value("myGrid", r.my_grid).toString();
 	s.endGroup();
 	r.message_log_path = s.value("messageLog/path", r.message_log_path).toString();

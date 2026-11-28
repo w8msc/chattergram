@@ -128,7 +128,9 @@ class Settings {
       ..carrier = p.getInt('carrier') ?? 1500
       ..noiseSymbols = p.getInt('noiseSymbols') ?? 6
       ..fancyHeader = p.getBool('fancyHeader') ?? false
-      ..iaruPlan = p.getString('bandPlan') == 'IARU_R1'
+      // Only frequencies open to US amateurs for now: a saved Region 1
+      // choice falls back to the US plan.
+      ..iaruPlan = false
       ..band = p.getString('band') ?? ''
       ..freqMhz = p.getDouble('radioFrequency') ?? 0;
     // "ANONYMOUS" was Rattlegram's placeholder, not a call sign.

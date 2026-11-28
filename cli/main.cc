@@ -34,7 +34,7 @@ const char *usage =
 	"      MESSAGE      UTF-8 text, at most 170 bytes; omit for a ping, '-' reads stdin\n"
 	"      -i FILE      read the message from a UTF-8 text file instead ('-' for stdin)\n"
 	"      -o FILE      output WAV (default: chattergram.wav, '-' for stdout)\n"
-	"      -c CALL      call sign, up to 9 of A-Z 0-9 (default: ANONYMOUS)\n"
+	"      -c CALL      your call sign, up to 9 of A-Z 0-9 (required)\n"
 	"      -r RATE      8000, 16000, 32000, 44100 or 48000\n"
 	"                   (default: 8000 for encode, 48000 for send)\n"
 	"      -f HZ        carrier frequency (default: 1500)\n"
@@ -164,7 +164,7 @@ struct Options {
 	Channel channel = Channel::Mono;
 	std::string device;
 	// tx
-	std::string out = "chattergram.wav", call = "ANONYMOUS", message;
+	std::string out = "chattergram.wav", call, message;
 	bool have_message = false;
 	EncoderSettings settings;
 	PttMethod ptt = PttMethod::None;
@@ -267,6 +267,10 @@ Options parse(int argc, char **argv, bool tx, bool takes_device) {
 	if (o.rate && !rate_supported(o.rate))
 		die("unsupported sample rate " + std::to_string(o.rate));
 	if (tx) {
+		// Every transmission carries the station's own call sign; there is
+		// no anonymous default (amateur radio requires identification).
+		if (o.call.empty())
+			die("-c CALL is required: your call sign");
 		std::string why = validate_call_sign(o.call);
 		if (!why.empty())
 			die(why);
