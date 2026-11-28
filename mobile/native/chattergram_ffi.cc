@@ -1,0 +1,314 @@
+/*
+C interface to the ChatterGram modem and audio for the Flutter app
+
+Mirrors app/modem_worker.cc: one worker thread owns the audio engine
+(which is not thread-safe) and the decoder, and talks to the caller only
+through locked queues.
+*/
+
+#include "chattergram_ffi.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstring>
+#include <deque>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "adif.hh"
+#include "audio_engine.hh"
+#include "modem.hh"
+
+using namespace chattergram;
+
+namespace {
+
+// Ignore the input while transmitting and for a second afterwards so we
+// don't decode our own signal or its echo.
+constexpr auto kMuteAfterTransmit = std::chrono::milliseconds(1000);
+constexpr auto kPumpInterval = std::chrono::milliseconds(10);
+
+struct Command {
+	enum class Kind { Transmit, Abort } kind;
+	std::string payload;
+	std::string call_sign;
+	EncoderSettings settings;
+};
+
+void copy_text(char *dst, size_t size, std::string_view src) {
+	size_t n = std::min(src.size(), size - 1);
+	std::memcpy(dst, src.data(), n);
+	dst[n] = 0;
+}
+
+class Engine {
+public:
+	explicit Engine(int rate) : rate(rate) {
+		spectrum.assign(kSpectrumWidth * kSpectrumHeight, 0);
+		spectrogram.assign(kSpectrogramWidth * kSpectrogramHeight, 0);
+		shared_spectrogram = spectrogram;
+		thread = std::thread([this] { run(); });
+	}
+
+	~Engine() {
+		running = false;
+		thread.join();
+	}
+
+	void post(Command c) {
+		std::lock_guard<std::mutex> lock(mutex);
+		commands.push_back(std::move(c));
+	}
+
+	bool poll(cg_event &out) {
+		std::lock_guard<std::mutex> lock(mutex);
+		if (events.empty())
+			return false;
+		out = events.front();
+		events.pop_front();
+		return true;
+	}
+
+	bool copy_spectrogram(uint32_t *pixels, uint64_t &serial) {
+		std::lock_guard<std::mutex> lock(mutex);
+		if (serial == spectrogram_serial)
+			return false;
+		std::copy(shared_spectrogram.begin(), shared_spectrogram.end(), pixels);
+		serial = spectrogram_serial;
+		return true;
+	}
+
+private:
+	void emit(cg_event e) {
+		std::lock_guard<std::mutex> lock(mutex);
+		// A UI that stops polling must not make us grow without bound.
+		if (events.size() < 1000)
+			events.push_back(e);
+	}
+
+	void status(int type, std::string_view text = {}) {
+		cg_event e{};
+		e.type = type;
+		e.payload_len = int32_t(std::min(text.size(), sizeof e.payload - 1));
+		copy_text(e.payload, sizeof e.payload, text);
+		emit(e);
+	}
+
+	void decoded(const Event &ev) {
+		cg_event e{};
+		e.type = static_cast<int32_t>(ev.type);
+		e.mode = ev.mode;
+		e.flipped_bits = ev.flipped_bits;
+		e.cfo = ev.cfo;
+		copy_text(e.call_sign, sizeof e.call_sign, ev.call_sign);
+		e.payload_len = int32_t(std::min(ev.payload.size(), sizeof e.payload - 1));
+		copy_text(e.payload, sizeof e.payload, ev.payload);
+		emit(e);
+	}
+
+	void run() {
+		std::string err, note;
+		if (!audio.init(err)) {
+			status(CG_ERROR, err);
+			return;
+		}
+		decoder = Decoder::create(rate);
+		if (!audio.start_capture("", rate, 1, err, note)) {
+			status(CG_ERROR, err);
+		} else {
+			if (!note.empty())
+				status(CG_NOTICE, note);
+			status(CG_LISTENING);
+		}
+		std::vector<int16_t> buffer(frames_per_symbol(rate));
+		auto next = std::chrono::steady_clock::now();
+		while (running) {
+			next += kPumpInterval;
+			handle_commands();
+			pump(buffer);
+			std::this_thread::sleep_until(next);
+			// Don't try to catch up after the process was suspended.
+			if (std::chrono::steady_clock::now() > next + 10 * kPumpInterval)
+				next = std::chrono::steady_clock::now();
+		}
+		audio.stop_playback();
+		audio.stop_capture();
+	}
+
+	void handle_commands() {
+		std::deque<Command> todo;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			todo.swap(commands);
+		}
+		for (Command &c : todo) {
+			if (c.kind == Command::Kind::Abort) {
+				if (audio.playing())
+					end_transmission();
+				continue;
+			}
+			std::vector<int16_t> samples = encode(rate, c.payload, c.call_sign, c.settings, Channel::Mono);
+			std::string err, note;
+			if (samples.empty()) {
+				status(CG_ERROR, "Cannot encode message");
+				status(CG_TX_ENDED);
+				continue;
+			}
+			if (audio.playing())
+				audio.stop_playback();
+			if (!audio.play(std::move(samples), "", rate, 1, err, note)) {
+				status(CG_ERROR, err);
+				status(CG_TX_ENDED);
+				continue;
+			}
+			if (!note.empty())
+				status(CG_NOTICE, note);
+			muted = true;
+			mute_pending = false;
+			status(CG_TX_STARTED);
+		}
+	}
+
+	void end_transmission() {
+		audio.stop_playback();
+		mute_pending = true;
+		mute_since = std::chrono::steady_clock::now();
+		status(CG_TX_ENDED);
+	}
+
+	void pump(std::vector<int16_t> &buffer) {
+		if (audio.playing() && audio.playback_finished())
+			end_transmission();
+		if (muted && mute_pending && std::chrono::steady_clock::now() - mute_since >= kMuteAfterTransmit) {
+			muted = false;
+			mute_pending = false;
+			audio.drain_capture();
+			// Start from a clean state so a half-heard echo can't linger.
+			decoder = Decoder::create(rate);
+			spectrum_symbols = 0;
+			status(CG_LISTENING);
+		}
+		if (!decoder)
+			return;
+		for (;;) {
+			size_t n = audio.read_capture(buffer.data(), buffer.size());
+			if (n == 0)
+				break;
+			if (muted)
+				continue;
+			decoder->feed(buffer.data(), n, Channel::Mono, [this](const Event &e) { decoded(e); });
+			if (decoder->symbols() != spectrum_symbols) {
+				spectrum_symbols = decoder->symbols();
+				if (decoder->spectrum(spectrum.data(), spectrogram.data())) {
+					std::lock_guard<std::mutex> lock(mutex);
+					shared_spectrogram = spectrogram;
+					++spectrogram_serial;
+				}
+			}
+		}
+	}
+
+	const int rate;
+	std::atomic<bool> running{true};
+	std::thread thread;
+
+	// Worker thread only.
+	AudioEngine audio;
+	std::unique_ptr<Decoder> decoder;
+	bool muted = false, mute_pending = false;
+	std::chrono::steady_clock::time_point mute_since;
+	uint64_t spectrum_symbols = 0;
+	std::vector<uint32_t> spectrum, spectrogram;
+
+	// Shared, under mutex.
+	std::mutex mutex;
+	std::deque<Command> commands;
+	std::deque<cg_event> events;
+	std::vector<uint32_t> shared_spectrogram;
+	uint64_t spectrogram_serial = 0;
+};
+
+std::mutex engine_mutex;
+Engine *engine = nullptr;
+
+}
+
+extern "C" {
+
+int32_t cg_start(int32_t rate) {
+	std::lock_guard<std::mutex> lock(engine_mutex);
+	if (engine || !rate_supported(rate))
+		return -1;
+	engine = new Engine(rate);
+	return 0;
+}
+
+void cg_stop(void) {
+	std::lock_guard<std::mutex> lock(engine_mutex);
+	delete engine;
+	engine = nullptr;
+}
+
+int32_t cg_transmit(const uint8_t *payload, int32_t len, const char *call_sign,
+		int32_t carrier_frequency, int32_t noise_symbols, int32_t fancy_header) {
+	std::lock_guard<std::mutex> lock(engine_mutex);
+	if (!engine || len < 0 || len > kPayloadMax || !call_sign || !validate_call_sign(call_sign).empty())
+		return -1;
+	Command c{Command::Kind::Transmit, std::string(reinterpret_cast<const char *>(payload), len), call_sign, {}};
+	c.settings.carrier_frequency = carrier_frequency;
+	c.settings.noise_symbols = noise_symbols;
+	c.settings.fancy_header = fancy_header != 0;
+	engine->post(std::move(c));
+	return 0;
+}
+
+void cg_abort(void) {
+	std::lock_guard<std::mutex> lock(engine_mutex);
+	if (engine)
+		engine->post(Command{Command::Kind::Abort, {}, {}, {}});
+}
+
+int32_t cg_poll(cg_event *out) {
+	std::lock_guard<std::mutex> lock(engine_mutex);
+	return engine && out && engine->poll(*out) ? 1 : 0;
+}
+
+int32_t cg_spectrogram(uint32_t *pixels, uint64_t *serial) {
+	std::lock_guard<std::mutex> lock(engine_mutex);
+	return engine && pixels && serial && engine->copy_spectrogram(pixels, *serial) ? 1 : 0;
+}
+
+int32_t cg_split(const uint8_t *text, int32_t len, int32_t *starts, int32_t *lengths, int32_t max) {
+	if (!text || len <= 0)
+		return 0;
+	std::string_view all(reinterpret_cast<const char *>(text), len);
+	std::vector<std::string> parts = split_payload(all);
+	// split_payload drops separators, so locate each piece in order.
+	size_t from = 0;
+	int32_t n = 0;
+	for (const std::string &p : parts) {
+		size_t at = all.find(p, from);
+		if (at == std::string_view::npos)
+			at = from;
+		if (n < max && starts && lengths) {
+			starts[n] = int32_t(at);
+			lengths[n] = int32_t(p.size());
+		}
+		from = at + p.size();
+		++n;
+	}
+	return n;
+}
+
+int32_t cg_valid_call(const char *call_sign) {
+	return call_sign && validate_call_sign(call_sign).empty() ? 1 : 0;
+}
+
+int32_t cg_valid_grid(const char *grid) {
+	return grid && valid_gridsquare(grid) ? 1 : 0;
+}
+
+}

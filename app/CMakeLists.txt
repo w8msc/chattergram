@@ -1,5 +1,8 @@
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
 qt_standard_project_setup()
+if(QT_KNOWN_POLICY_QTP0002)
+	qt_policy(SET QTP0002 NEW) # Android path properties are plain paths
+endif()
 
 qt_add_executable(chattergram WIN32 MACOSX_BUNDLE
 	appearance.cc
@@ -64,7 +67,21 @@ if(APPLE)
 		MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
 endif()
 
-if(UNIX AND NOT APPLE)
+if(ANDROID)
+	# The APK is built by androiddeployqt; app/android holds the manifest
+	# (microphone permission) and launcher icons. versionCode must grow with
+	# every release: 0.1.1 -> 101.
+	math(EXPR _version_code
+		"${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
+	set_target_properties(chattergram PROPERTIES
+		QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+		QT_ANDROID_PACKAGE_NAME org.chattergram.ChatterGram
+		QT_ANDROID_APP_NAME ChatterGram
+		QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
+		QT_ANDROID_VERSION_CODE ${_version_code}
+		QT_ANDROID_MIN_SDK_VERSION 28
+		QT_ANDROID_TARGET_SDK_VERSION 34)
+elseif(UNIX AND NOT APPLE)
 	include(GNUInstallDirs)
 	install(TARGETS chattergram RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 	install(FILES chattergram.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications

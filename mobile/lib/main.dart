@@ -1,0 +1,117 @@
+// ChatterGram for Android: text messages over audio, Rattlegram compatible.
+
+import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import 'app_state.dart';
+import 'chat_screen.dart';
+import 'native.dart';
+import 'settings.dart';
+
+const appVersion = String.fromEnvironment('CHATTERGRAM_VERSION', defaultValue: 'dev');
+
+// Teal and amber from the app icon.
+const _seed = Color(0xFF125E6E);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final settings = await Settings.load();
+  final state = AppState(settings, ModemEngine());
+  if (const bool.fromEnvironment('CHATTERGRAM_DEMO')) state.loadDemo();
+  runApp(ChatterGramApp(state: state));
+}
+
+class ChatterGramApp extends StatelessWidget {
+  const ChatterGramApp({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'ChatterGram',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(colorSchemeSeed: _seed, brightness: Brightness.light),
+      darkTheme: ThemeData(colorSchemeSeed: _seed, brightness: Brightness.dark),
+      home: _Startup(state: state),
+    );
+  }
+}
+
+/// Asks for the microphone, then starts the modem.
+class _Startup extends StatefulWidget {
+  const _Startup({required this.state});
+
+  final AppState state;
+
+  @override
+  State<_Startup> createState() => _StartupState();
+}
+
+class _StartupState extends State<_Startup> with WidgetsBindingObserver {
+  PermissionStatus? _mic;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _requestMic();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    // Coming back from the system settings after granting access there.
+    if (s == AppLifecycleState.resumed && !_started) _requestMic();
+  }
+
+  Future<void> _requestMic() async {
+    final status = await Permission.microphone.request();
+    if (!mounted) return;
+    setState(() => _mic = status);
+    if (status.isGranted && !_started) {
+      _started = widget.state.engine.start();
+      if (!_started) widget.state.setStatus('Cannot start the modem');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mic = _mic;
+    if (mic == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (!mic.isGranted) {
+      return Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.mic_off, size: 64),
+                const SizedBox(height: 16),
+                Text('Microphone access needed', style: Theme.of(context).textTheme.headlineSmall),
+                const SizedBox(height: 12),
+                const Text(
+                  'ChatterGram decodes messages from the microphone. Audio is processed on this phone and never leaves it.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: mic.isPermanentlyDenied ? openAppSettings : _requestMic,
+                  child: Text(mic.isPermanentlyDenied ? 'Open app settings' : 'Allow microphone'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return ChatScreen(state: widget.state);
+  }
+}

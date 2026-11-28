@@ -160,7 +160,22 @@ bool AudioEngine::start_capture(const std::string &device, int rate, int channel
 	cfg.resampling.linear.lpfOrder = MA_MAX_FILTER_ORDER;
 	cfg.dataCallback = Impl::capture_cb;
 	cfg.pUserData = impl.get();
+#ifdef __ANDROID__
+	// Android's default (voice recognition) input may run noise suppression
+	// and AGC tuned for speech, which mangle the OFDM symbols: the decoder
+	// then sees a signal but the preamble fails. Ask for the raw microphone
+	// and fall back to voice recognition where that isn't supported.
+	cfg.aaudio.inputPreset = ma_aaudio_input_preset_unprocessed;
+	cfg.opensl.recordingPreset = ma_opensl_recording_preset_voice_unprocessed;
 	r = ma_device_init(&impl->context, &cfg, &impl->capture);
+	if (r != MA_SUCCESS) {
+		cfg.aaudio.inputPreset = ma_aaudio_input_preset_voice_recognition;
+		cfg.opensl.recordingPreset = ma_opensl_recording_preset_voice_recognition;
+		r = ma_device_init(&impl->context, &cfg, &impl->capture);
+	}
+#else
+	r = ma_device_init(&impl->context, &cfg, &impl->capture);
+#endif
 	if (r != MA_SUCCESS) {
 		error = std::string("cannot open audio input: ") + ma_result_description(r);
 		stop_capture();

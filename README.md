@@ -39,6 +39,36 @@ On x86-64 the core is built with `-march=x86-64-v2` (SSE4.1) by default;
 pass `-DCHATTERGRAM_X86_ARCH=x86-64-v3` for AVX2 or `native` for local builds.
 arm64 (Apple Silicon, Raspberry Pi) uses NEON automatically.
 
+### Android
+
+The Android app is written in Flutter (Dart) in `mobile/`; it calls the same
+C++ modem and audio code through `dart:ffi` (`mobile/native/`), so no Java or
+Kotlin is written by hand. Needs the Flutter SDK, the Android SDK with an
+NDK (Gradle fetches the version it needs) and JDK 17:
+
+    sudo apt install openjdk-17-jdk-headless
+    # Flutter: https://docs.flutter.dev/get-started/install/linux
+    # Android command-line tools unpacked to ~/Android/Sdk/cmdline-tools/latest, then
+    ~/Android/Sdk/cmdline-tools/latest/bin/sdkmanager "platform-tools" \
+        "platforms;android-37" "build-tools;36.0.0"
+    flutter config --android-sdk ~/Android/Sdk
+
+    tools/build-android.sh            # build-android/ChatterGram-<version>.apk
+    tools/build-android.sh install    # and install on a USB-connected phone
+    (cd mobile && flutter test)       # Dart tests
+
+The version comes from `CMakeLists.txt` like the desktop app's (0.1.2 is
+versionCode 102). The APK is signed with the Android debug key and is 64-bit
+ARM only. On Android the microphone is opened unprocessed (no noise
+suppression or AGC, which damage the signal). Not in the Android app yet:
+QSO/ADIF logging, band presets, repeater mode and PTT (use the radio's VOX).
+For screenshots, build with `--dart-define=CHATTERGRAM_DEMO=true` to start
+with a sample station and conversation.
+
+The Qt desktop app can also be built for Android with Qt for Android
+(`app/android` holds its manifest and icons), but the Flutter app is the one
+to use on phones.
+
 ## App
 
 Receive pane on top (empty at startup, holds this session only; sent text in red; click a call sign to make it the

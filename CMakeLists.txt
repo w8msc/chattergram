@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 # ChatterGram: desktop COFDM text messenger, over-the-air compatible with
 # Rattlegram, whose DSP core it shares.
-project(chattergram VERSION 0.1.1 LANGUAGES C CXX)
+project(chattergram VERSION 0.1.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,6 +22,10 @@ set(CHATTERGRAM_DSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/dsp" CACHE PATH
 # x86-64-v3 enables AVX2; "native" is for local builds only.
 set(CHATTERGRAM_X86_ARCH "x86-64-v2" CACHE STRING "-march value for x86-64 builds (empty to leave alone)")
 
+# Android builds only the app: there is no CLI, and tests can't run on the host.
+if(ANDROID)
+	set(CHATTERGRAM_BUILD_TESTS OFF CACHE BOOL "Build tests" FORCE)
+endif()
 option(CHATTERGRAM_BUILD_TESTS "Build tests" ON)
 option(CHATTERGRAM_BUILD_APP "Build the Qt desktop app" ON)
 
@@ -50,10 +54,15 @@ endif()
 # Audio I/O (miniaudio), shared by the CLI and the app. No Qt dependency.
 include(FetchContent)
 # Pinned by hash; only the single header is used.
+# DOWNLOAD_EXTRACT_TIMESTAMP needs CMake 3.24 (Android Studio's is 3.22).
+set(_miniaudio_timestamp)
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.24)
+	set(_miniaudio_timestamp DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+endif()
 FetchContent_Declare(miniaudio
 	URL https://github.com/mackron/miniaudio/archive/refs/tags/0.11.21.tar.gz
 	URL_HASH SHA256=6afb5c231613d2fab4f1c668b7243ff9a7d6d78a7f5a2692c133f026fe508506
-	DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+	${_miniaudio_timestamp}
 	SOURCE_SUBDIR do-not-add-subdirectory)
 FetchContent_MakeAvailable(miniaudio)
 
@@ -84,9 +93,12 @@ if(APPLE)
 	target_link_libraries(chattergram_ptt PUBLIC "-framework CoreFoundation" "-framework IOKit")
 endif()
 
-add_executable(chattergram-cli cli/main.cc)
-target_link_libraries(chattergram-cli PRIVATE chattergram_core chattergram_audio chattergram_ptt)
-target_compile_definitions(chattergram-cli PRIVATE CHATTERGRAM_VERSION="${PROJECT_VERSION}")
+if(NOT ANDROID)
+	add_executable(chattergram-cli cli/main.cc)
+	target_link_libraries(chattergram-cli PRIVATE chattergram_core chattergram_audio chattergram_ptt)
+	target_compile_definitions(chattergram-cli PRIVATE CHATTERGRAM_VERSION="${PROJECT_VERSION}")
+	install(TARGETS chattergram-cli RUNTIME DESTINATION bin)
+endif()
 
 if(CHATTERGRAM_BUILD_TESTS)
 	enable_testing()
@@ -121,8 +133,6 @@ if(CHATTERGRAM_BUILD_TESTS)
 		DEPENDS cli_encode_file
 		PASS_REGULAR_EXPRESSION "\"message\":\"from a file\\\\nsecond line\"")
 endif()
-
-install(TARGETS chattergram-cli RUNTIME DESTINATION bin)
 
 if(CHATTERGRAM_BUILD_APP)
 	add_subdirectory(app)
