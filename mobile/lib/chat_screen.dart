@@ -28,7 +28,6 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final _compose = TextEditingController();
   final _composeFocus = FocusNode();
-  bool _showWaterfall = true;
 
   AppState get state => widget.state;
 
@@ -417,12 +416,6 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             actions: [
               _TxIndicator(state: state),
-              IconButton(
-                tooltip: _showWaterfall ? 'Hide waterfall' : 'Show waterfall',
-                icon: Icon(_showWaterfall ? Icons.waves : Icons.waves_outlined),
-                onPressed: () =>
-                    setState(() => _showWaterfall = !_showWaterfall),
-              ),
               PopupMenuButton<String>(
                 onSelected: (v) {
                   switch (v) {
@@ -478,15 +471,8 @@ class _ChatScreenState extends State<ChatScreen> {
           body: SafeArea(
             child: Column(
               children: [
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 200),
-                  child: _showWaterfall
-                      ? SizedBox(
-                          height: 88,
-                          child: Waterfall(engine: state.engine),
-                        )
-                      : const SizedBox(width: double.infinity),
-                ),
+                // Always shown.
+                SizedBox(height: 88, child: Waterfall(engine: state.engine)),
                 _OtherStationBar(
                   state: state,
                   onEdit: _editOtherCall,

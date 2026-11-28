@@ -182,12 +182,14 @@ MainWindow::MainWindow(QWidget *parent)
 		tx->insertPlainText(text);
 		tx->setFocus();
 	});
-	splitter->addWidget(rx_pane);
-	splitter->addWidget(createTransmitPane());
+	// Waterfall on top (as on the phone), then messages, then transmit.
 	spectrum = new SpectrumView(splitter);
 	splitter->addWidget(spectrum);
-	splitter->setStretchFactor(0, 3);
-	splitter->setStretchFactor(1, 1);
+	splitter->addWidget(rx_pane);
+	splitter->addWidget(createTransmitPane());
+	// Extra height goes to the messages, not the waterfall.
+	splitter->setStretchFactor(0, 0);
+	splitter->setStretchFactor(1, 3);
 	splitter->setStretchFactor(2, 1);
 	layout->addWidget(splitter, 1);
 	setCentralWidget(central);
@@ -252,7 +254,12 @@ MainWindow::MainWindow(QWidget *parent)
 	QSettings s;
 	if (!restoreGeometry(s.value("window/geometry").toByteArray()))
 		resize(820, 760);
-	splitter->restoreState(s.value("window/splitter").toByteArray());
+	// Pane sizes are saved by position; those from before the waterfall moved
+	// to the top ("window/splitter") would size the wrong panes, and those of
+	// 0.1.20-dev ("window/panes") gave the waterfall a spectrum curve's room.
+	s.remove("window/splitter");
+	s.remove("window/panes");
+	splitter->restoreState(s.value("window/layout").toByteArray());
 	tx->setFocus();
 }
 
@@ -1066,7 +1073,7 @@ void MainWindow::closeEvent(QCloseEvent *event) {
 	settings.save();
 	QSettings s;
 	s.setValue("window/geometry", saveGeometry());
-	s.setValue("window/splitter", splitter->saveState());
+	s.setValue("window/layout", splitter->saveState());
 	event->accept();
 }
 

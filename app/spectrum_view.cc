@@ -20,13 +20,13 @@ constexpr int kAxisHeight = 18;
 
 SpectrumView::SpectrumView(QWidget *parent) : QWidget(parent) {
 	setAttribute(Qt::WA_OpaquePaintEvent);
-	setMinimumHeight(kSpectrumHeight / 2 + kSpectrogramHeight / 2 + kAxisHeight);
+	setMinimumHeight(kSpectrogramHeight / 2 + kAxisHeight);
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-	setToolTip(tr("Spectrum (top) and waterfall (bottom) of the received audio"));
+	setToolTip(tr("Waterfall of the received audio, 0-4 kHz"));
 }
 
 QSize SpectrumView::sizeHint() const {
-	return {2 * kSpectrumWidth, (kSpectrumHeight + kSpectrogramHeight) * 3 / 4 + kAxisHeight};
+	return {2 * kSpectrumWidth, kSpectrogramHeight * 3 / 4 + kAxisHeight};
 }
 
 unsigned SpectrumView::tint() const {
@@ -42,14 +42,12 @@ void SpectrumView::setImages(const QImage &spectrum, const QImage &spectrogram) 
 void SpectrumView::paintEvent(QPaintEvent *) {
 	QPainter p(this);
 	p.fillRect(rect(), palette().color(QPalette::Window));
-	int h = height() - kAxisHeight;
-	int top = h * kSpectrumHeight / (kSpectrumHeight + kSpectrogramHeight);
-	QRect spectrum_rect(0, 0, width(), top);
-	QRect axis_rect(0, top, width(), kAxisHeight);
-	QRect spectrogram_rect(0, top + kAxisHeight, width(), h - top);
+	// Frequency scale on top, the waterfall below it, as on the phone. The
+	// spectrum curve is not drawn: with little signal it was mostly empty
+	// space, and the waterfall shows the same signals.
+	QRect axis_rect(0, 0, width(), kAxisHeight);
+	QRect spectrogram_rect(0, kAxisHeight, width(), height() - kAxisHeight);
 	p.setRenderHint(QPainter::SmoothPixmapTransform);
-	if (!spectrum_image.isNull())
-		p.drawImage(spectrum_rect, spectrum_image);
 	p.fillRect(spectrogram_rect, Qt::black);
 	if (!spectrogram_image.isNull())
 		p.drawImage(spectrogram_rect, spectrogram_image);
@@ -64,11 +62,12 @@ void SpectrumView::paintEvent(QPaintEvent *) {
 	p.setFont(f);
 	for (int khz = 0; khz * 1000 <= span; ++khz) {
 		int x = static_cast<int>(khz * 1000 / span * width());
-		p.drawLine(x, axis_rect.top(), x, axis_rect.top() + 4);
+		// Ticks point down at the waterfall, labels above them.
+		p.drawLine(x, axis_rect.bottom() - 3, x, axis_rect.bottom());
 		QString label = tr("%1 kHz").arg(khz);
 		int w = p.fontMetrics().horizontalAdvance(label);
 		int lx = std::clamp(x - w / 2, 0, width() - w);
-		p.drawText(QRect(lx, axis_rect.top() + 3, w, kAxisHeight - 3), Qt::AlignCenter, label);
+		p.drawText(QRect(lx, axis_rect.top(), w, kAxisHeight - 4), Qt::AlignCenter, label);
 	}
 }
 

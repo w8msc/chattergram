@@ -81,10 +81,12 @@ to use on phones.
 
 ## App
 
-The Messages pane on top (empty at startup, holds this session only; sent text in red; click a call sign to make it the
-other station), transmit pane below (empty at startup; Cmd/Ctrl+Return transmits; text over
-170 bytes is split into several messages and queued), twelve macro buttons
-(F1-F12, right-click to edit) and the waterfall.
+The waterfall on top (View → Waterfall hides it), then the Messages pane
+(empty at startup, holds this session only; sent text in red; click a call
+sign to make it the other station), the transmit pane below it (empty at
+startup; Cmd/Ctrl+Return transmits; text over 170 bytes is split into several
+messages and queued) and twelve macro buttons (F1-F12, right-click to edit).
+Drag the dividers to resize the panes; the sizes are remembered.
 
 ChatterGram is for amateur radio (ham) only. Transmitting (Transmit, Ping,
 `<TX>`/`<PING>` macros) is locked until your call sign and
