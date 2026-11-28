@@ -23,6 +23,8 @@ Unknown tags are left as typed.
 #include <QString>
 #include <QStringList>
 
+#include "settings.hh"
+
 namespace chattergram {
 
 constexpr int kMacroCount = 12;
@@ -61,10 +63,13 @@ struct MacroTag {
 
 const QList<MacroTag> &macro_tags();
 
-QList<Macro> load_macros();
+// Each radio service has its own macros, stored under "macros" (ham, as
+// before services existed), "gmrsMacros" and "frsMacros".
+QList<Macro> load_macros(RadioService service);
 
-void save_macros(const QList<Macro> &macros);
+void save_macros(const QList<Macro> &macros, RadioService service);
 
-QList<Macro> default_macros();
+// Ham: CQ, reports with grid and 73. GMRS and FRS: plain-language calls.
+QList<Macro> default_macros(RadioService service = RadioService::Ham);
 
 }

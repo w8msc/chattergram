@@ -25,6 +25,13 @@ class QTimer;
 
 namespace chattergram {
 
+// Tidy what was typed into the QSO date and time fields: "20261128" ->
+// "2026-11-28", "1430" -> "14:30:00", "143005" -> "14:30:05". Anything that
+// doesn't have the right number of digits is returned unchanged, so Log QSO
+// can point at it.
+QString normalize_qso_date(const QString &text);
+QString normalize_qso_time(const QString &text);
+
 class RxView;
 class SpectrumView;
 
@@ -67,6 +74,9 @@ private:
 	};
 
 	QWidget *createTransmitPane();
+
+	// Bold caption above a pane, e.g. "Messages".
+	static QLabel *sectionLabel(const QString &text, QWidget *parent);
 
 	QWidget *createMacroBar();
 
@@ -117,7 +127,7 @@ private:
 
 	void updateBudget();
 
-	QLayout *createQsoBar(QWidget *parent);
+	QWidget *createQsoBar(QWidget *parent);
 
 	// Fill date/start if empty and move the end time to now, called when a
 	// message is exchanged with the other station.
@@ -132,9 +142,16 @@ private:
 
 	void rebuildPresetCombo();
 
+	// Refill the FRS/GMRS channel dropdown for the current service.
+	void rebuildChannelCombo();
+
+	// Switch the radio service from the main window's dropdown.
+	void setService(RadioService service);
+
 	void updateTxIndicator();
 
-	// Enables transmitting only once call sign and grid square are set.
+	// Enables transmitting only once the radio service's requirements are
+	// met, and shows QSO logging and bands only for ham.
 	void updateTransmitLock();
 
 	// False (with a status message) while transmitting is locked.
@@ -152,6 +169,12 @@ private:
 	QLabel *budget;
 	QLineEdit *other_call;
 	QLabel *my_call;
+	QLabel *band_label;
+	QWidget *qso_box;
+	QAction *log_qso_action, *show_adif_action;
+	QComboBox *service_combo;
+	QComboBox *channel_combo;
+	QLabel *channel_label;
 	QComboBox *band_combo;
 	QComboBox *preset_combo;
 	QLineEdit *qso_date, *qso_start, *qso_end;

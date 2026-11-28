@@ -32,16 +32,22 @@ class _WaterfallState extends State<Waterfall> {
     // Drop frames while the previous one is still being converted.
     if (_decoding) return;
     _decoding = true;
-    ui.decodeImageFromPixels(pixels, spectrogramWidth, spectrogramHeight, ui.PixelFormat.bgra8888, (image) {
-      _decoding = false;
-      if (!mounted) {
-        image.dispose();
-        return;
-      }
-      final old = _image;
-      setState(() => _image = image);
-      old?.dispose();
-    });
+    ui.decodeImageFromPixels(
+      pixels,
+      spectrogramWidth,
+      spectrogramHeight,
+      ui.PixelFormat.bgra8888,
+      (image) {
+        _decoding = false;
+        if (!mounted) {
+          image.dispose();
+          return;
+        }
+        final old = _image;
+        setState(() => _image = image);
+        old?.dispose();
+      },
+    );
   }
 
   @override
@@ -57,8 +63,17 @@ class _WaterfallState extends State<Waterfall> {
       color: Colors.black,
       child: SizedBox.expand(
         child: _image == null
-            ? const Center(child: Text('Listening…', style: TextStyle(color: Colors.white54)))
-            : RawImage(image: _image, fit: BoxFit.fill, filterQuality: FilterQuality.medium),
+            ? const Center(
+                child: Text(
+                  'Listening…',
+                  style: TextStyle(color: Colors.white54),
+                ),
+              )
+            : RawImage(
+                image: _image,
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.medium,
+              ),
       ),
     );
   }

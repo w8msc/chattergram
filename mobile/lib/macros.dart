@@ -16,7 +16,8 @@ class Macro {
 
   Map<String, String> toJson() => {'label': label, 'text': text};
 
-  factory Macro.fromJson(Map<String, dynamic> j) => Macro(j['label'] as String? ?? '', j['text'] as String? ?? '');
+  factory Macro.fromJson(Map<String, dynamic> j) =>
+      Macro(j['label'] as String? ?? '', j['text'] as String? ?? '');
 }
 
 const macroTags = <(String, String)>[
@@ -35,8 +36,13 @@ const macroTags = <(String, String)>[
 ];
 
 class MacroContext {
-  MacroContext({this.myCall = '', this.myGrid = '', this.theirCall = '', this.lastMessage = '', DateTime? now})
-      : now = now ?? DateTime.now();
+  MacroContext({
+    this.myCall = '',
+    this.myGrid = '',
+    this.theirCall = '',
+    this.lastMessage = '',
+    DateTime? now,
+  }) : now = now ?? DateTime.now();
 
   final String myCall;
   final String myGrid;
@@ -55,7 +61,8 @@ class MacroResult {
 
 String _two(int n) => n.toString().padLeft(2, '0');
 String _hm(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
-String _ymd(DateTime t) => '${t.year.toString().padLeft(4, '0')}-${_two(t.month)}-${_two(t.day)}';
+String _ymd(DateTime t) =>
+    '${t.year.toString().padLeft(4, '0')}-${_two(t.month)}-${_two(t.day)}';
 
 final _tag = RegExp(r'<([A-Za-z]+[0-9]?)>');
 
@@ -77,24 +84,26 @@ MacroResult expandMacro(String text, MacroContext ctx) {
       'MYCALL' => need(ctx.myCall),
       'CALL' => need(ctx.theirCall),
       'MYGRID' => need(ctx.myGrid),
-      'MYGRID4' => need(ctx.myGrid.length > 4 ? ctx.myGrid.substring(0, 4) : ctx.myGrid),
+      'MYGRID4' => need(
+        ctx.myGrid.length > 4 ? ctx.myGrid.substring(0, 4) : ctx.myGrid,
+      ),
       'TIME' => _hm(ctx.now),
       'UTC' => '${_hm(utc)}Z',
       'DATE' => _ymd(ctx.now),
       'UDATE' => _ymd(utc),
       'RXMSG' => need(ctx.lastMessage),
       'TX' => () {
-          r.transmit = true;
-          return '';
-        }(),
+        r.transmit = true;
+        return '';
+      }(),
       'PING' => () {
-          r.ping = true;
-          return '';
-        }(),
+        r.ping = true;
+        return '';
+      }(),
       'CLEAR' => () {
-          r.clear = true;
-          return '';
-        }(),
+        r.clear = true;
+        return '';
+      }(),
       _ => null,
     };
     out.write(value ?? m.group(0));
@@ -104,12 +113,26 @@ MacroResult expandMacro(String text, MacroContext ctx) {
   return r;
 }
 
-List<Macro> defaultMacros() => [
-      const Macro('CQ', 'CQ CQ CQ de <MYCALL> <MYCALL> pse k<TX>'),
-      const Macro('Answer', '<CALL> de <MYCALL> '),
-      const Macro('Report', '<CALL> de <MYCALL>: copied you fine at <UTC>, grid <MYGRID4>. '),
-      const Macro('73', '<CALL> de <MYCALL>: thanks, 73!<TX>'),
-      const Macro('Ping', '<PING>'),
-      const Macro('QRZ?', 'QRZ? de <MYCALL> k<TX>'),
-      for (var i = 6; i < macroCount; ++i) const Macro(),
-    ];
+/// Default macros: ham CQ, reports with grid and 73; for GMRS and FRS
+/// ([ham] false) plain-language calls. Same as the desktop app.
+List<Macro> defaultMacros({bool ham = true}) => [
+  if (ham) ...[
+    const Macro('CQ', 'CQ CQ CQ de <MYCALL> <MYCALL> pse k<TX>'),
+    const Macro('Answer', '<CALL> de <MYCALL> '),
+    const Macro(
+      'Report',
+      '<CALL> de <MYCALL>: copied you fine at <UTC>, grid <MYGRID4>. ',
+    ),
+    const Macro('73', '<CALL> de <MYCALL>: thanks, 73!<TX>'),
+    const Macro('Ping', '<PING>'),
+    const Macro('QRZ?', 'QRZ? de <MYCALL> k<TX>'),
+  ] else ...[
+    const Macro('Calling', 'Anyone on frequency? This is <MYCALL><TX>'),
+    const Macro('Answer', '<CALL>, this is <MYCALL>. '),
+    const Macro('Time', '<CALL>, this is <MYCALL>: it is <TIME> here. '),
+    const Macro('Thanks', '<CALL>, this is <MYCALL>: thanks, clear.<TX>'),
+    const Macro('Ping', '<PING>'),
+    const Macro('Again?', '<CALL>, say again please.<TX>'),
+  ],
+  for (var i = 6; i < macroCount; ++i) const Macro(),
+];

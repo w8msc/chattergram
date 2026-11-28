@@ -7,6 +7,7 @@ Persistent application settings
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QLineEdit>
 #include <QObject>
 #include <QSettings>
 #include <QStandardPaths>
@@ -14,6 +15,7 @@ Persistent application settings
 #include "adif.hh"
 
 #include <algorithm>
+#include <utility>
 
 namespace chattergram {
 
@@ -49,13 +51,57 @@ bool valid_station_grid(const QString &grid) {
 	return grid.size() >= 4 && valid_gridsquare(grid.toStdString());
 }
 
+void force_upper_case(QLineEdit *edit) {
+	QObject::connect(edit, &QLineEdit::textEdited, edit, [edit](const QString &text) {
+		QString upper = text.toUpper();
+		if (upper == text)
+			return;
+		int cursor = edit->cursorPosition();
+		edit->setText(upper);
+		edit->setCursorPosition(cursor);
+	});
+}
+
+QString radio_service_name(RadioService service) {
+	switch (service) {
+		case RadioService::Ham: return QObject::tr("Amateur radio (ham)");
+		case RadioService::GMRS: return QObject::tr("GMRS");
+		case RadioService::FRS: return QObject::tr("FRS");
+	}
+	return {};
+}
+
+const std::vector<RadioChannel> &radio_channels(RadioService service) {
+	static const std::vector<RadioChannel> none;
+	switch (service) {
+		case RadioService::FRS: return service_channels(PersonalRadioService::FRS);
+		case RadioService::GMRS: return service_channels(PersonalRadioService::GMRS);
+		case RadioService::Ham: break;
+	}
+	return none;
+}
+
+QString &Settings::call_sign_for(RadioService s) {
+	return s == RadioService::GMRS ? gmrs_call_sign : s == RadioService::FRS ? frs_call_sign : ham_call_sign;
+}
+
+const QString &Settings::call_sign_for(RadioService s) const {
+	return s == RadioService::GMRS ? gmrs_call_sign : s == RadioService::FRS ? frs_call_sign : ham_call_sign;
+}
+
 QStringList Settings::station_missing() const {
 	QStringList missing;
-	if (!validate_call_sign(call_sign.toStdString()).empty())
+	if (service != RadioService::FRS && !validate_call_sign(call_sign().toStdString()).empty())
 		missing << QObject::tr("call sign");
-	if (!valid_station_grid(my_grid))
+	if (service == RadioService::Ham && !valid_station_grid(my_grid))
 		missing << QObject::tr("grid square");
 	return missing;
+}
+
+QString Settings::tx_call_sign() const {
+	if (call_sign().isEmpty() && service == RadioService::FRS)
+		return kAnonymousCall;
+	return call_sign();
 }
 
 bool Settings::station_complete() const {
@@ -72,11 +118,14 @@ int Settings::min_carrier() const {
 
 void Settings::sanitize() {
 	Settings defaults;
-	call_sign = call_sign.trimmed().toUpper();
 	// "ANONYMOUS" was the placeholder of earlier builds and Rattlegram, not a
-	// call sign; make the user enter their own.
-	if (!validate_call_sign(call_sign.toStdString()).empty() || call_sign == "ANONYMOUS")
-		call_sign = defaults.call_sign;
+	// call sign. No call sign is stored as empty: FRS then sends ANONYMOUS
+	// (tx_call_sign()), ham and GMRS ask for the real one.
+	for (QString *call : {&ham_call_sign, &gmrs_call_sign, &frs_call_sign}) {
+		*call = call->trimmed().toUpper();
+		if (!validate_call_sign(call->toStdString()).empty() || *call == kAnonymousCall)
+			call->clear();
+	}
 	if (!rate_supported(output.rate))
 		output.rate = defaults.output.rate;
 	if (!rate_supported(input.rate))
@@ -93,6 +142,12 @@ void Settings::sanitize() {
 		my_grid.clear();
 	if (my_grid.size() >= 2)
 		my_grid = my_grid.left(2).toUpper() + my_grid.mid(2, 2) + my_grid.mid(4, 2).toLower() + my_grid.mid(6);
+	// Each channel must exist in its service (FRS has no repeater channels).
+	for (auto [r, channel] : {std::pair{RadioService::GMRS, &gmrs_channel}, {RadioService::FRS, &frs_channel}}) {
+		const auto &channels = radio_channels(r);
+		if (std::none_of(channels.begin(), channels.end(), [&](const RadioChannel &c) { return *channel == c.name.c_str(); }))
+			channel->clear();
+	}
 	// Only bands of the selected plan can be chosen in the main window.
 	if (!band.isEmpty() && !band_presets(band_plan, band.toStdString()))
 		band.clear();
@@ -112,7 +167,18 @@ void Settings::sanitize() {
 Settings Settings::load() {
 	QSettings s;
 	Settings r;
-	r.call_sign = s.value("callSign", r.call_sign).toString();
+	QString service = s.value("service").toString();
+	r.service = service == "gmrs" ? RadioService::GMRS : service == "frs" ? RadioService::FRS : RadioService::Ham;
+	// "callSign" is the ham call (it was the only one before 0.1.6). Until
+	// then a GMRS or FRS call sign overwrote it, so a store from then whose
+	// service is GMRS or FRS holds that service's call: move it there.
+	r.ham_call_sign = s.value("callSign").toString();
+	r.gmrs_call_sign = s.value("gmrsCallSign").toString();
+	r.frs_call_sign = s.value("frsCallSign").toString();
+	if (!s.contains("gmrsCallSign") && !s.contains("frsCallSign") && r.service != RadioService::Ham) {
+		r.call_sign_for(r.service) = r.ham_call_sign;
+		r.ham_call_sign.clear();
+	}
 	load_audio(s, "output", r.output, false);
 	load_audio(s, "input", r.input, true);
 	r.carrier_frequency = s.value("carrierFrequency", r.carrier_frequency).toInt();
@@ -144,6 +210,13 @@ Settings Settings::load() {
 	r.adif_log_sent = s.value("logSent", r.adif_log_sent).toBool();
 	r.radio_freq_mhz = s.value("radioFrequency", r.radio_freq_mhz).toDouble();
 	r.band = s.value("band", r.band).toString();
+	r.gmrs_channel = s.value("gmrsChannel").toString();
+	r.frs_channel = s.value("frsChannel").toString();
+	// 0.1.5 kept one channel for both services; it belongs to the saved one.
+	if (s.contains("channel")) {
+		r.set_channel(s.value("channel").toString());
+		s.remove("channel");
+	}
 	r.band_plan = s.value("bandPlan").toString() == "IARU_R1" ? BandPlan::IARU_R1 : BandPlan::US;
 	r.my_grid = s.value("myGrid", r.my_grid).toString();
 	s.endGroup();
@@ -154,7 +227,10 @@ Settings Settings::load() {
 
 void Settings::save() const {
 	QSettings s;
-	s.setValue("callSign", call_sign);
+	s.setValue("service", service == RadioService::GMRS ? "gmrs" : service == RadioService::FRS ? "frs" : "ham");
+	s.setValue("callSign", ham_call_sign);
+	s.setValue("gmrsCallSign", gmrs_call_sign);
+	s.setValue("frsCallSign", frs_call_sign);
 	save_audio(s, "output", output);
 	save_audio(s, "input", input);
 	s.setValue("carrierFrequency", carrier_frequency);
@@ -178,6 +254,8 @@ void Settings::save() const {
 	s.setValue("logSent", adif_log_sent);
 	s.setValue("radioFrequency", radio_freq_mhz);
 	s.setValue("band", band);
+	s.setValue("gmrsChannel", gmrs_channel);
+	s.setValue("frsChannel", frs_channel);
 	s.setValue("bandPlan", band_plan == BandPlan::IARU_R1 ? "IARU_R1" : "US");
 	s.setValue("myGrid", my_grid);
 	s.endGroup();

@@ -37,7 +37,14 @@ enum EngineEventType {
 }
 
 class EngineEvent {
-  EngineEvent(this.type, {this.callSign = '', this.payload = const [], this.mode = 0, this.cfo = 0, this.flippedBits = 0});
+  EngineEvent(
+    this.type, {
+    this.callSign = '',
+    this.payload = const [],
+    this.mode = 0,
+    this.cfo = 0,
+    this.flippedBits = 0,
+  });
 
   final EngineEventType type;
   final String callSign;
@@ -76,36 +83,75 @@ String _cString(Array<Uint8> a, int max) {
 
 class _Lib {
   _Lib(DynamicLibrary l)
-      : start = l.lookupFunction<Int32 Function(Int32), int Function(int)>('cg_start'),
-        stop = l.lookupFunction<Void Function(), void Function()>('cg_stop'),
-        transmit = l.lookupFunction<Int32 Function(Pointer<Uint8>, Int32, Pointer<Utf8>, Int32, Int32, Int32),
-            int Function(Pointer<Uint8>, int, Pointer<Utf8>, int, int, int)>('cg_transmit'),
-        abort = l.lookupFunction<Void Function(), void Function()>('cg_abort'),
-        poll = l.lookupFunction<Int32 Function(Pointer<_CgEvent>), int Function(Pointer<_CgEvent>)>('cg_poll'),
-        spectrogram = l.lookupFunction<Int32 Function(Pointer<Uint32>, Pointer<Uint64>),
-            int Function(Pointer<Uint32>, Pointer<Uint64>)>('cg_spectrogram'),
-        split = l.lookupFunction<Int32 Function(Pointer<Uint8>, Int32, Pointer<Int32>, Pointer<Int32>, Int32),
-            int Function(Pointer<Uint8>, int, Pointer<Int32>, Pointer<Int32>, int)>('cg_split');
+    : start = l.lookupFunction<Int32 Function(Int32), int Function(int)>(
+        'cg_start',
+      ),
+      stop = l.lookupFunction<Void Function(), void Function()>('cg_stop'),
+      transmit = l
+          .lookupFunction<
+            Int32 Function(
+              Pointer<Uint8>,
+              Int32,
+              Pointer<Utf8>,
+              Int32,
+              Int32,
+              Int32,
+            ),
+            int Function(Pointer<Uint8>, int, Pointer<Utf8>, int, int, int)
+          >('cg_transmit'),
+      abort = l.lookupFunction<Void Function(), void Function()>('cg_abort'),
+      poll = l
+          .lookupFunction<
+            Int32 Function(Pointer<_CgEvent>),
+            int Function(Pointer<_CgEvent>)
+          >('cg_poll'),
+      spectrogram = l
+          .lookupFunction<
+            Int32 Function(Pointer<Uint32>, Pointer<Uint64>),
+            int Function(Pointer<Uint32>, Pointer<Uint64>)
+          >('cg_spectrogram'),
+      split = l
+          .lookupFunction<
+            Int32 Function(
+              Pointer<Uint8>,
+              Int32,
+              Pointer<Int32>,
+              Pointer<Int32>,
+              Int32,
+            ),
+            int Function(
+              Pointer<Uint8>,
+              int,
+              Pointer<Int32>,
+              Pointer<Int32>,
+              int,
+            )
+          >('cg_split');
 
   final int Function(int) start;
   final void Function() stop;
-  final int Function(Pointer<Uint8>, int, Pointer<Utf8>, int, int, int) transmit;
+  final int Function(Pointer<Uint8>, int, Pointer<Utf8>, int, int, int)
+  transmit;
   final void Function() abort;
   final int Function(Pointer<_CgEvent>) poll;
   final int Function(Pointer<Uint32>, Pointer<Uint64>) spectrogram;
-  final int Function(Pointer<Uint8>, int, Pointer<Int32>, Pointer<Int32>, int) split;
+  final int Function(Pointer<Uint8>, int, Pointer<Int32>, Pointer<Int32>, int)
+  split;
 }
 
 /// The native engine. Events are polled every 20 ms and delivered on [events].
 class ModemEngine {
-  ModemEngine({DynamicLibrary? library}) : _lib = _Lib(library ?? DynamicLibrary.open('libchattergram_ffi.so'));
+  ModemEngine({DynamicLibrary? library})
+    : _lib = _Lib(library ?? DynamicLibrary.open('libchattergram_ffi.so'));
 
   final _Lib _lib;
   final _events = StreamController<EngineEvent>.broadcast();
   final _spectrogram = StreamController<Uint8List>.broadcast();
   Timer? _timer;
   final Pointer<_CgEvent> _event = calloc<_CgEvent>();
-  final Pointer<Uint32> _pixels = calloc<Uint32>(spectrogramWidth * spectrogramHeight);
+  final Pointer<Uint32> _pixels = calloc<Uint32>(
+    spectrogramWidth * spectrogramHeight,
+  );
   final Pointer<Uint64> _serial = calloc<Uint64>();
 
   Stream<EngineEvent> get events => _events.stream;
@@ -126,12 +172,26 @@ class ModemEngine {
   }
 
   /// Queues one transmission; empty [payload] sends a ping.
-  bool transmit(List<int> payload, String callSign, {int carrier = 1500, int noiseSymbols = 6, bool fancyHeader = false}) {
+  bool transmit(
+    List<int> payload,
+    String callSign, {
+    int carrier = 1500,
+    int noiseSymbols = 6,
+    bool fancyHeader = false,
+  }) {
     final p = calloc<Uint8>(payload.isEmpty ? 1 : payload.length);
     final c = callSign.toNativeUtf8();
     try {
       p.asTypedList(payload.length).setAll(0, payload);
-      return _lib.transmit(p, payload.length, c, carrier, noiseSymbols, fancyHeader ? 1 : 0) == 0;
+      return _lib.transmit(
+            p,
+            payload.length,
+            c,
+            carrier,
+            noiseSymbols,
+            fancyHeader ? 1 : 0,
+          ) ==
+          0;
     } finally {
       calloc.free(p);
       calloc.free(c);
@@ -152,7 +212,10 @@ class ModemEngine {
     try {
       p.asTypedList(bytes.length).setAll(0, bytes);
       final n = _lib.split(p, bytes.length, starts, lengths, max);
-      return [for (var i = 0; i < n && i < max; ++i) bytes.sublist(starts[i], starts[i] + lengths[i])];
+      return [
+        for (var i = 0; i < n && i < max; ++i)
+          bytes.sublist(starts[i], starts[i] + lengths[i]),
+      ];
     } finally {
       calloc.free(p);
       calloc.free(starts);
@@ -165,13 +228,29 @@ class ModemEngine {
       final e = _event.ref;
       final type = EngineEventType.fromCode(e.type);
       if (type == null) continue;
-      final payload = <int>[for (var i = 0; i < e.payloadLen; ++i) e.payload[i]];
-      _events.add(EngineEvent(type,
-          callSign: _cString(e.callSign, 16), payload: payload, mode: e.mode, cfo: e.cfo, flippedBits: e.flippedBits));
+      final payload = <int>[
+        for (var i = 0; i < e.payloadLen; ++i) e.payload[i],
+      ];
+      _events.add(
+        EngineEvent(
+          type,
+          callSign: _cString(e.callSign, 16),
+          payload: payload,
+          mode: e.mode,
+          cfo: e.cfo,
+          flippedBits: e.flippedBits,
+        ),
+      );
     }
     if (_spectrogram.hasListener && _lib.spectrogram(_pixels, _serial) == 1) {
       // 0xAARRGGBB words are B, G, R, A bytes in memory (little endian).
-      _spectrogram.add(Uint8List.fromList(_pixels.cast<Uint8>().asTypedList(spectrogramWidth * spectrogramHeight * 4)));
+      _spectrogram.add(
+        Uint8List.fromList(
+          _pixels.cast<Uint8>().asTypedList(
+            spectrogramWidth * spectrogramHeight * 4,
+          ),
+        ),
+      );
     }
   }
 }

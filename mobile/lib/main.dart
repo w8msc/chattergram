@@ -8,7 +8,10 @@ import 'chat_screen.dart';
 import 'native.dart';
 import 'settings.dart';
 
-const appVersion = String.fromEnvironment('CHATTERGRAM_VERSION', defaultValue: 'dev');
+const appVersion = String.fromEnvironment(
+  'CHATTERGRAM_VERSION',
+  defaultValue: 'dev',
+);
 
 // Teal and amber from the app icon.
 const _seed = Color(0xFF125E6E);
@@ -69,6 +72,12 @@ class _StartupState extends State<_Startup> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     // Coming back from the system settings after granting access there.
     if (s == AppLifecycleState.resumed && !_started) _requestMic();
+    // The screen is going away (Back): release the microphone. The process
+    // may live on; the next start replaces the engine anyway.
+    if (s == AppLifecycleState.detached && _started) {
+      widget.state.engine.stop();
+      _started = false;
+    }
   }
 
   Future<void> _requestMic() async {
@@ -84,7 +93,9 @@ class _StartupState extends State<_Startup> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final mic = _mic;
-    if (mic == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (mic == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     if (!mic.isGranted) {
       return Scaffold(
         body: SafeArea(
@@ -95,7 +106,10 @@ class _StartupState extends State<_Startup> with WidgetsBindingObserver {
               children: [
                 const Icon(Icons.mic_off, size: 64),
                 const SizedBox(height: 16),
-                Text('Microphone access needed', style: Theme.of(context).textTheme.headlineSmall),
+                Text(
+                  'Microphone access needed',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
                 const SizedBox(height: 12),
                 const Text(
                   'ChatterGram decodes messages from the microphone. Audio is processed on this phone and never leaves it.',
@@ -103,8 +117,14 @@ class _StartupState extends State<_Startup> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 24),
                 FilledButton(
-                  onPressed: mic.isPermanentlyDenied ? openAppSettings : _requestMic,
-                  child: Text(mic.isPermanentlyDenied ? 'Open app settings' : 'Allow microphone'),
+                  onPressed: mic.isPermanentlyDenied
+                      ? openAppSettings
+                      : _requestMic,
+                  child: Text(
+                    mic.isPermanentlyDenied
+                        ? 'Open app settings'
+                        : 'Allow microphone',
+                  ),
                 ),
               ],
             ),

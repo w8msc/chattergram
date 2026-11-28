@@ -13,6 +13,7 @@ Persistent application settings
 #include "modem.hh"
 #include "ptt.hh"
 
+class QLineEdit;
 class QSettings;
 
 namespace chattergram {
@@ -50,13 +51,35 @@ struct PttSettings {
 
 constexpr int kPttMaxDelayMs = 2000;
 
+// Call signs are always upper case: converts what is typed or pasted into
+// `edit` as it happens, keeping the cursor where it was.
+void force_upper_case(QLineEdit *edit);
+
 // A grid square good enough to transmit with: 4, 6 or 8 characters.
 bool valid_station_grid(const QString &grid);
 
 enum class Appearance { System, Light, Dark };
 
+// Which radio service the station transmits on. It decides what must be set
+// before transmitting and whether QSO logging (ADIF, bands) is offered:
+//   Ham   call sign and grid square required; QSO logging
+//   GMRS  call sign required
+//   FRS   nothing required; without a call sign the header says ANONYMOUS
+enum class RadioService { Ham, GMRS, FRS };
+
+// Sent in the header by FRS stations without a call sign, as Rattlegram does.
+inline const QString kAnonymousCall = QStringLiteral("ANONYMOUS");
+
+QString radio_service_name(RadioService service);
+
+// FRS and GMRS channels for the service; empty for ham, which uses bands.
+const std::vector<RadioChannel> &radio_channels(RadioService service);
+
 struct Settings {
-	QString call_sign;          // required to transmit, see station_complete()
+	RadioService service = RadioService::Ham;
+	// The station's call sign for each service, since the licences differ
+	// (a ham call, a GMRS call). Empty = none; FRS then sends ANONYMOUS.
+	QString ham_call_sign, gmrs_call_sign, frs_call_sign;
 	Appearance appearance = Appearance::System;
 
 	AudioSettings output;
@@ -79,8 +102,11 @@ struct Settings {
 	bool adif_log_sent = true;  // with adif_log_messages: also log what we send
 	BandPlan band_plan = BandPlan::US;
 	QString band;               // ADIF band from the main window, empty = not set
+	// FRS and GMRS channel from the main window, kept per service, e.g. "15R";
+	// empty = not set.
+	QString gmrs_channel, frs_channel;
 	double radio_freq_mhz = 0;  // dial frequency for FREQ/BAND, 0 = unknown
-	QString my_grid;            // Maidenhead locator for MY_GRIDSQUARE, required to transmit
+	QString my_grid;            // ham only: Maidenhead locator for MY_GRIDSQUARE, required to transmit
 
 	// Plain text log of every message sent and received.
 	QString message_log_path;   // empty = default_message_log_path()
@@ -94,12 +120,52 @@ struct Settings {
 
 	QString messageLogPath() const;
 
-	// Transmitting stays locked until the station's call sign and grid
-	// square (at least 4 characters, e.g. FN31) are set.
+	// Transmitting stays locked until what the service requires is set: for
+	// ham the call sign and grid square (at least 4 characters, e.g. FN31),
+	// for GMRS the call sign, for FRS nothing.
 	bool station_complete() const;
 
 	// What is still missing for station_complete(), e.g. {"call sign"}.
 	QStringList station_missing() const;
+
+	QString &call_sign_for(RadioService s);
+
+	const QString &call_sign_for(RadioService s) const;
+
+	// The call sign of the selected service (empty if none is set).
+	QString call_sign() const {
+		return call_sign_for(service);
+	}
+
+	void set_call_sign(const QString &call) {
+		call_sign_for(service) = call;
+	}
+
+	// The channel of the selected service (empty for ham, which uses bands).
+	QString channel() const {
+		return service == RadioService::GMRS ? gmrs_channel : service == RadioService::FRS ? frs_channel : QString();
+	}
+
+	void set_channel(const QString &name) {
+		if (service == RadioService::GMRS)
+			gmrs_channel = name;
+		else if (service == RadioService::FRS)
+			frs_channel = name;
+	}
+
+	// The grid square, which only ham uses (macros, display, ADIF).
+	QString station_grid() const {
+		return service == RadioService::Ham ? my_grid : QString();
+	}
+
+	// The call sign transmitted in the header: the service's own, or
+	// ANONYMOUS for an FRS station without one.
+	QString tx_call_sign() const;
+
+	// QSO logging (ADIF log, Log QSO, bands and presets) is for ham only.
+	bool qso_logging() const {
+		return service == RadioService::Ham;
+	}
 
 
 	EncoderSettings encoder() const {

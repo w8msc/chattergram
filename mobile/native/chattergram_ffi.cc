@@ -240,8 +240,12 @@ extern "C" {
 
 int32_t cg_start(int32_t rate) {
 	std::lock_guard<std::mutex> lock(engine_mutex);
-	if (engine || !rate_supported(rate))
+	if (!rate_supported(rate))
 		return -1;
+	// On Android the process outlives the app's screen: after Back and
+	// reopening, a new Dart isolate starts while the old engine still runs.
+	// Replace it so the microphone is reopened for the new one.
+	delete engine;
 	engine = new Engine(rate);
 	return 0;
 }

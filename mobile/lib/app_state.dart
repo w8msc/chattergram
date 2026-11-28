@@ -15,7 +15,8 @@ import 'settings.dart';
 enum MessageKind { received, sent, info }
 
 class ChatMessage {
-  ChatMessage(this.kind, this.call, this.info, [this.text = '']) : time = DateTime.now();
+  ChatMessage(this.kind, this.call, this.info, [this.text = ''])
+    : time = DateTime.now();
 
   final MessageKind kind;
   final String call;
@@ -36,10 +37,12 @@ class _Outgoing {
 String messageLogLine(ChatMessage m) {
   final t = m.time.toUtc();
   String two(int n) => n.toString().padLeft(2, '0');
-  final stamp = '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}:${two(t.second)}Z';
+  final stamp =
+      '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}:${two(t.second)}Z';
   var line = '$stamp  ${m.call.isEmpty ? '-' : m.call}  ${m.info}';
   if (m.text.isNotEmpty) {
-    line += ': ${m.text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').replaceAll('\n', '\n    ')}';
+    line +=
+        ': ${m.text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').replaceAll('\n', '\n    ')}';
   }
   return '$line\n';
 }
@@ -91,6 +94,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Switches the radio service; its own call sign and macros take effect.
+  Future<void> setService(RadioService service) async {
+    if (service == settings.service) return;
+    settings.service = service;
+    await settings.save();
+    setStatus(
+      settings.stationComplete
+          ? 'Radio service: ${service.long}'
+          : 'Transmit locked: ${service.long} needs your ${settings.stationMissing.join(' and ')}',
+    );
+  }
+
   Future<void> saveSettings() async {
     await settings.save();
     notifyListeners();
@@ -101,15 +116,25 @@ class AppState extends ChangeNotifier {
     messages.add(m);
     if (messages.length > 500) messages.removeAt(0);
     notifyListeners();
-    messageLogFile().then((f) => f.writeAsString(messageLogLine(m), mode: FileMode.append, encoding: utf8)).catchError((Object e) {
-      setStatus('Cannot write message log: $e');
-      return File('');
-    });
+    messageLogFile()
+        .then(
+          (f) => f.writeAsString(
+            messageLogLine(m),
+            mode: FileMode.append,
+            encoding: utf8,
+          ),
+        )
+        .catchError((Object e) {
+          setStatus('Cannot write message log: $e');
+          return File('');
+        });
   }
 
   bool _canTransmit() {
     if (settings.stationComplete) return true;
-    setStatus('Transmit locked: set your ${settings.stationMissing.join(' and ')} in Settings');
+    setStatus(
+      'Transmit locked: set your ${settings.stationMissing.join(' and ')} in Settings',
+    );
     return false;
   }
 
@@ -118,8 +143,10 @@ class AppState extends ChangeNotifier {
     if (text.trim().isEmpty || !_canTransmit()) return false;
     final parts = engine.split(text);
     for (var i = 0; i < parts.length; ++i) {
-      final info = parts.length == 1 ? 'Transmitted' : 'Transmitted (${i + 1}/${parts.length})';
-      _queue.add(_Outgoing(parts[i], settings.callSign, info));
+      final info = parts.length == 1
+          ? 'Transmitted'
+          : 'Transmitted (${i + 1}/${parts.length})';
+      _queue.add(_Outgoing(parts[i], settings.txCallSign, info));
     }
     _kick();
     return true;
@@ -127,7 +154,7 @@ class AppState extends ChangeNotifier {
 
   void sendPing() {
     if (!_canTransmit()) return;
-    _queue.add(_Outgoing(const [], settings.callSign, 'Sent ping'));
+    _queue.add(_Outgoing(const [], settings.txCallSign, 'Sent ping'));
     _kick();
   }
 
@@ -156,11 +183,21 @@ class AppState extends ChangeNotifier {
       return;
     }
     final o = _queue.removeAt(0);
-    _log(MessageKind.sent, o.call, o.info, utf8.decode(o.payload, allowMalformed: true));
+    _log(
+      MessageKind.sent,
+      o.call,
+      o.info,
+      utf8.decode(o.payload, allowMalformed: true),
+    );
     // Set right away so a second tap can't race the engine's confirmation.
     transmitting = true;
-    if (!engine.transmit(o.payload, o.call,
-        carrier: settings.carrier, noiseSymbols: settings.noiseSymbols, fancyHeader: settings.fancyHeader)) {
+    if (!engine.transmit(
+      o.payload,
+      o.call,
+      carrier: settings.carrier,
+      noiseSymbols: settings.noiseSymbols,
+      fancyHeader: settings.fancyHeader,
+    )) {
       transmitting = false;
       setStatus('Cannot transmit');
     }
@@ -171,9 +208,18 @@ class AppState extends ChangeNotifier {
   /// null to leave it alone.
   String? runMacro(int index, String current) {
     final m = settings.macros[index];
-    final r = expandMacro(m.text,
-        MacroContext(myCall: settings.callSign, myGrid: settings.grid, theirCall: otherCall, lastMessage: lastMessage));
-    if (r.missing.isNotEmpty) setStatus('Nothing to insert for ${r.missing.join(', ')}');
+    final r = expandMacro(
+      m.text,
+      MacroContext(
+        myCall: settings.txCallSign,
+        myGrid: settings.stationGrid, // ham only
+        theirCall: otherCall,
+        lastMessage: lastMessage,
+      ),
+    );
+    if (r.missing.isNotEmpty) {
+      setStatus('Nothing to insert for ${r.missing.join(', ')}');
+    }
     var text = (r.clear ? '' : current) + r.text;
     if (r.ping) sendPing();
     if (r.transmit && sendText(text)) text = '';
@@ -189,10 +235,25 @@ class AppState extends ChangeNotifier {
     otherCall = 'DL1ABC';
     lastMessage = 'N0CALL de DL1ABC: copied you fine at 14:02Z, grid JO62. Name is Ahmet, rig is a handheld and a laptop.';
     messages.addAll([
-      ChatMessage(MessageKind.sent, 'N0CALL', 'Transmitted', 'CQ CQ CQ de N0CALL N0CALL pse k'),
+      ChatMessage(
+        MessageKind.sent,
+        'N0CALL',
+        'Transmitted',
+        'CQ CQ CQ de N0CALL N0CALL pse k',
+      ),
       ChatMessage(MessageKind.info, 'DL1ABC', 'Got ping'),
-      ChatMessage(MessageKind.received, 'DL1ABC', 'Received', 'N0CALL de DL1ABC'),
-      ChatMessage(MessageKind.sent, 'N0CALL', 'Transmitted', 'DL1ABC de N0CALL: copied you fine at 14:01Z, grid FN31. '),
+      ChatMessage(
+        MessageKind.received,
+        'DL1ABC',
+        'Received',
+        'N0CALL de DL1ABC',
+      ),
+      ChatMessage(
+        MessageKind.sent,
+        'N0CALL',
+        'Transmitted',
+        'DL1ABC de N0CALL: copied you fine at 14:01Z, grid FN31. ',
+      ),
       ChatMessage(MessageKind.received, 'DL1ABC', 'Received', lastMessage),
       ChatMessage(MessageKind.received, 'G4XYZ', 'Received', 'QRZ? de G4XYZ k'),
     ]);
@@ -205,9 +266,12 @@ class AppState extends ChangeNotifier {
   }
 
   void _onEvent(EngineEvent e) {
-    String from() => 'From ${e.callSign} · mode ${e.mode} · CFO ${e.cfo.toStringAsFixed(1)} Hz';
+    String from() =>
+        'From ${e.callSign} · mode ${e.mode} · CFO ${e.cfo.toStringAsFixed(1)} Hz';
     void heard() {
-      if (otherCall.isEmpty && e.callSign != settings.callSign) otherCall = e.callSign;
+      if (otherCall.isEmpty && e.callSign != settings.txCallSign) {
+        otherCall = e.callSign;
+      }
     }
 
     switch (e.type) {
@@ -246,7 +310,11 @@ class AppState extends ChangeNotifier {
       case EngineEventType.decodeFailed:
         _log(MessageKind.info, e.callSign, 'Decoding failed');
       case EngineEventType.received:
-        setStatus(e.flippedBits == 1 ? '1 bit flip corrected' : '${e.flippedBits} bit flips corrected');
+        setStatus(
+          e.flippedBits == 1
+              ? '1 bit flip corrected'
+              : '${e.flippedBits} bit flips corrected',
+        );
         final text = e.text.trim();
         lastMessage = text;
         heard();

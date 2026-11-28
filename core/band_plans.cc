@@ -105,4 +105,35 @@ const BandPresets *band_presets(BandPlan plan, const std::string &band) {
 	return nullptr;
 }
 
+
+const std::vector<RadioChannel> &service_channels(PersonalRadioService service) {
+	auto make = [](bool gmrs) {
+		std::vector<RadioChannel> v;
+		auto ch = [&](int n, double mhz, double tx, double watts, const char *suffix = "") {
+			v.push_back({std::to_string(n) + suffix, mhz, tx, watts});
+		};
+		// 1-7 and 15-22: 462 MHz; 8-14: 467 MHz interstitial, 0.5 W in both services.
+		for (int n = 1; n <= 7; ++n)
+			ch(n, 462.5625 + 0.025 * (n - 1), 462.5625 + 0.025 * (n - 1), gmrs ? 5 : 2);
+		for (int n = 8; n <= 14; ++n)
+			ch(n, 467.5625 + 0.025 * (n - 8), 467.5625 + 0.025 * (n - 8), 0.5);
+		for (int n = 15; n <= 22; ++n)
+			ch(n, 462.5500 + 0.025 * (n - 15), 462.5500 + 0.025 * (n - 15), gmrs ? 50 : 2);
+		if (gmrs) {
+			for (int n = 15; n <= 22; ++n)
+				ch(n, 462.5500 + 0.025 * (n - 15), 467.5500 + 0.025 * (n - 15), 50, "R");
+		}
+		return v;
+	};
+	static const std::vector<RadioChannel> frs = make(false), gmrs = make(true);
+	return service == PersonalRadioService::GMRS ? gmrs : frs;
+}
+
+const RadioChannel *find_channel(PersonalRadioService service, const std::string &name) {
+	for (const RadioChannel &c : service_channels(service))
+		if (c.name == name)
+			return &c;
+	return nullptr;
+}
+
 }

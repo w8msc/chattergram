@@ -51,8 +51,9 @@ typedef struct {
 	char payload[256];    // payload_len bytes, NUL terminated
 } cg_event;
 
-// Starts the engine at the given sample rate (48000 is a good default).
-// Returns 0, or -1 if the rate is unsupported or it is already running.
+// Starts the engine at the given sample rate (48000 is a good default),
+// replacing one that is still running. Returns 0, or -1 if the rate is
+// unsupported.
 // Audio errors arrive later as CG_ERROR events.
 CG_EXPORT int32_t cg_start(int32_t rate);
 

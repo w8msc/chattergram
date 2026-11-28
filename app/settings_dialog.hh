@@ -12,6 +12,8 @@ Preferences: call sign, transmit, receive and repeater settings
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QFormLayout;
+class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QSpinBox;
@@ -36,6 +38,13 @@ private:
 	QString pttPort() const;
 
 	Settings base;
+	// Each service has its own call sign; the field shows the one of
+	// `shown_service`, and edits to the others are kept here until OK.
+	Settings calls;
+	RadioService shown_service;
+	QComboBox *service;
+	QFormLayout *station_form;
+	QGroupBox *adif_box;
 	QLineEdit *call_sign;
 	QLabel *station_hint;
 	QComboBox *out_device, *out_rate, *out_channel, *noise;
