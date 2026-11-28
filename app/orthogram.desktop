@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OrthoGram
+GenericName=Audio Text Messenger
+Comment=Send and receive text messages over audio (COFDM, Rattlegram compatible)
+Exec=orthogram
+Icon=org.orthogram.OrthoGram
+Terminal=false
+Categories=Network;HamRadio;Utility;
+Keywords=COFDM;OFDM;modem;radio;ham;audio;Rattlegram;

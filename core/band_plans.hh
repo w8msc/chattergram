@@ -1,0 +1,51 @@
+/*
+VHF/UHF frequency presets per band plan
+
+Sources (fetched 2026-11-27):
+	US: ARRL band plan, https://www.arrl.org/band-plan
+	IARU Region 1: VHF band plan (Dec 2020) and UHF band plan (Dec 2020),
+	https://www.iaru-r1.org/about-us/committees-and-working-groups/vhf-uhf-shf-committee-c5/vhf-up-bandplanning/
+
+Presets sit in segments the plan labels for data, digital or experimental
+use where one exists, and avoid calling frequencies, APRS, beacons, FT8
+and repeater sub-bands. FM presets follow the band's channel step; USB
+presets are dial frequencies 3 kHz apart (a 1.6 kHz Rattlegram signal at
+the default 1500 Hz carrier occupies dial + 0.7 to 2.3 kHz).
+
+Local coordination always takes precedence; these are starting points.
+*/
+
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace orthogram {
+
+enum class BandPlan { US, IARU_R1 };
+
+enum class RadioMode { FM, USB };
+
+struct FrequencyPreset {
+	double mhz;     // FM channel or USB dial frequency
+	RadioMode mode;
+};
+
+struct BandPresets {
+	std::string band;   // ADIF band name, e.g. "2m"
+	std::string segment; // where the presets are, quoted from the plan
+	std::vector<FrequencyPreset> fm;
+	std::vector<FrequencyPreset> usb;
+	double fm_step_khz;
+	double usb_step_khz;
+};
+
+const char *band_plan_name(BandPlan plan);
+
+// Bands of the plan, lowest frequency first, each with 5 FM and 5 USB presets.
+const std::vector<BandPresets> &band_plan(BandPlan plan);
+
+// Presets for one band, or nullptr if the plan has none for it.
+const BandPresets *band_presets(BandPlan plan, const std::string &band);
+
+}

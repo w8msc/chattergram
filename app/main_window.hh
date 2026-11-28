@@ -1,0 +1,177 @@
+/*
+Main window: receive pane, transmit pane, macro buttons and waterfall
+*/
+
+#pragma once
+
+#include <QDateTime>
+#include <QList>
+#include <QMainWindow>
+#include <QThread>
+
+#include "macros.hh"
+#include "modem_worker.hh"
+#include "settings.hh"
+
+class QAction;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QMenu;
+class QPlainTextEdit;
+class QPushButton;
+class QSplitter;
+class QTimer;
+
+namespace orthogram {
+
+class RxView;
+class SpectrumView;
+
+class MainWindow : public QMainWindow {
+	Q_OBJECT
+
+public:
+	explicit MainWindow(QWidget *parent = nullptr);
+
+	~MainWindow() override;
+
+signals:
+	void configureInput(const orthogram::AudioSettings &input);
+
+	void configureOutput(const orthogram::AudioSettings &output);
+
+	void transmit(const QByteArray &message, const QString &call_sign, const orthogram::EncoderSettings &settings);
+
+	void abortTransmission();
+
+	void setSpectrumEnabled(bool enabled, unsigned tint);
+
+	void refreshDevices();
+
+protected:
+	void closeEvent(QCloseEvent *event) override;
+
+	void changeEvent(QEvent *event) override;
+
+	bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+	// One queued transmission.
+	struct Outgoing {
+		QByteArray payload; // empty = ping
+		QString call;       // call sign to transmit under
+		QString info;       // log label
+	};
+
+	QWidget *createTransmitPane();
+
+	QWidget *createMacroBar();
+
+	void createMenus();
+
+	void startAudio();
+
+	void applySettings(const Settings &next);
+
+	void onEvent(const Event &event);
+
+	void onTransmitting(bool active);
+
+	void transmitPane();
+
+	void queueText(const QString &text, const QString &call, const QString &info);
+
+	void queuePing();
+
+	void sendNext();
+
+	void stopAll();
+
+	void runMacro(int index);
+
+	void editMacro(int index);
+
+	void updateMacroButtons();
+
+	MacroContext macroContext() const;
+
+	void repeat(const Event &event);
+
+	void setOtherStation(const QString &call);
+
+	void openSettings();
+
+	void clearReceivePane();
+
+	void about();
+
+	void setStatus(const QString &text, bool temporary = false);
+
+	void log(LogEntry::Kind kind, const QString &call, const QString &info, const QString &text = QString());
+
+	// Appends one ADIF record; their_call is the other station.
+	void logAdif(const QString &their_call, const QString &comment);
+
+	void updateBudget();
+
+	QLayout *createQsoBar(QWidget *parent);
+
+	// Fill date/start if empty and move the end time to now, called when a
+	// message is exchanged with the other station.
+	void touchQso();
+
+	void logQso();
+
+	void clearQso();
+
+	// Refill the band and preset dropdowns from the band plan and settings.
+	void rebuildBandCombo();
+
+	void rebuildPresetCombo();
+
+	void updateTxIndicator();
+
+	Settings settings;
+	QList<Macro> macros;
+	QList<LogEntry> entries;
+	QThread worker_thread;
+	ModemWorker *worker;
+
+	QSplitter *splitter;
+	RxView *rx;
+	QPlainTextEdit *tx;
+	QLabel *budget;
+	QLineEdit *other_call;
+	QLabel *my_call;
+	QComboBox *band_combo;
+	QComboBox *preset_combo;
+	QLineEdit *qso_date, *qso_start, *qso_end;
+	QLineEdit *qso_rst_sent, *qso_rst_rcvd, *qso_grid;
+	bool updating_combos = false;
+	QLabel *tx_indicator;
+	QList<QPushButton *> macro_buttons;
+	QList<QAction *> macro_actions;
+	QMenu *edit_macro_menu;
+	SpectrumView *spectrum;
+	QLabel *status;
+	QTimer *status_timer;
+	QTimer *gap_timer;
+	QString persistent_status;
+	QStringList input_devices, output_devices;
+	QString backend;
+	QString last_message;
+
+	QList<Outgoing> queue;
+	bool is_transmitting = false;
+	int repeats_pending = 0;
+
+	struct Repeated {
+		QDateTime time;
+		QString call;
+		QByteArray payload;
+	};
+	QList<Repeated> repeated;
+};
+
+}

@@ -1,0 +1,329 @@
+/*
+Tests for the desktop app: macro expansion, log migration, and a smoke test
+of the main window rendered offscreen.
+
+Uses its own QSettings domain so the real app's settings are never touched.
+Optionally pass a path to save a screenshot of the main window.
+*/
+
+#include <QApplication>
+#include <QDir>
+#include <QFile>
+#include <QComboBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSettings>
+#include <QTextEdit>
+#include <QTimeZone>
+#include <QTimer>
+
+#include <cmath>
+#include <cstdio>
+
+#include "appearance.hh"
+#include "macros.hh"
+#include "rx_view.hh"
+#include "main_window.hh"
+#include "settings.hh"
+
+using namespace orthogram;
+
+namespace {
+
+int failures = 0, checks = 0;
+
+#define CHECK(cond, ...) do { \
+	++checks; \
+	if (!(cond)) { \
+		++failures; \
+		std::fprintf(stderr, "FAIL %s:%d: %s: ", __FILE__, __LINE__, #cond); \
+		std::fprintf(stderr, __VA_ARGS__); \
+		std::fputc('\n', stderr); \
+	} \
+} while (0)
+
+void test_macros() {
+	MacroContext ctx;
+	ctx.my_call = "N0CALL";
+	ctx.my_grid = "FN31pr";
+	ctx.their_call = "DL1ABC";
+	ctx.last_message = "hello";
+	ctx.now = QDateTime(QDate(2026, 11, 27), QTime(9, 5), QTimeZone::UTC);
+
+	MacroResult r = expand_macro("<CALL> de <MYCALL> at <UTC> on <UDATE>: <rxmsg>", ctx);
+	CHECK(r.text == "DL1ABC de N0CALL at 09:05Z on 2026-11-27: hello", "got '%s'", qPrintable(r.text));
+	CHECK(!r.transmit && !r.ping && !r.clear && r.missing.isEmpty(), "unexpected flags");
+
+	r = expand_macro("<CLEAR>CQ de <MYCALL> <FOO> a<b <TX><PING>", ctx);
+	CHECK(r.text == "CQ de N0CALL <FOO> a<b ", "unknown tags not kept: '%s'", qPrintable(r.text));
+	CHECK(r.transmit && r.ping && r.clear, "action tags not detected");
+
+	r = expand_macro("QTH <MYGRID>, <mygrid4>; <MYGRID5>", ctx);
+	CHECK(r.text == "QTH FN31pr, FN31; <MYGRID5>", "grid tags: '%s'", qPrintable(r.text));
+	ctx.my_grid.clear();
+	r = expand_macro("grid <MYGRID4>", ctx);
+	CHECK(r.text == "grid " && r.missing == QStringList{"MYGRID4"}, "missing grid not reported");
+
+	ctx.their_call.clear();
+	r = expand_macro("<CALL> de <MYCALL>", ctx);
+	CHECK(r.text == " de N0CALL" && r.missing == QStringList{"CALL"}, "missing CALL not reported");
+
+	auto d = default_macros();
+	CHECK(d.size() == kMacroCount && !d[0].empty() && d[kMacroCount - 1].empty(), "defaults wrong");
+}
+
+void test_settings_migration() {
+	QSettings now;
+	now.clear();
+	QSettings old("orthogram-test-old", "Rattlegram");
+	old.clear();
+	old.setValue("callSign", "W1AW");
+	old.setValue("adif/band", "70cm");
+	old.setValue("messages", QStringList{"2026-11-26 22:29:20 - W1AW - Transmitted:\nhi"});
+	old.sync();
+	CHECK(migrate_settings(old), "nothing migrated");
+	CHECK(QSettings().value("callSign").toString() == "W1AW" && QSettings().value("adif/band").toString() == "70cm",
+		"settings not copied");
+	CHECK(load_log().size() == 1, "log not carried over");
+	CHECK(old.value("callSign").toString() == "W1AW", "old store modified");
+	old.setValue("callSign", "K1ABC");
+	CHECK(!migrate_settings(old) && QSettings().value("callSign").toString() == "W1AW", "migrated twice");
+	old.clear();
+	now.clear();
+}
+
+void test_log_migration() {
+	QSettings s;
+	s.clear();
+	s.setValue("messages", QStringList{
+		"2026-11-26 22:29:34 - TEST2 - Received:\nline one\nline two",
+		"2026-11-26 22:29:20 - ANONYMOUS - Transmitted:\nthis is a test",
+		"2026-11-26 22:28:00 - PING1 - Got ping",
+	});
+	QList<LogEntry> log = load_log();
+	CHECK(log.size() == 3, "migrated %d entries", int(log.size()));
+	if (log.size() == 3) {
+		CHECK(log[0].call == "PING1" && log[0].kind == LogEntry::Kind::Info && log[0].text.isEmpty(), "ping entry wrong");
+		CHECK(log[1].kind == LogEntry::Kind::Sent && log[1].text == "this is a test", "sent entry wrong");
+		CHECK(log[2].kind == LogEntry::Kind::Received && log[2].text == "line one\nline two"
+			&& log[2].info == "Received" && log[2].time.isValid(), "received entry wrong");
+	}
+	CHECK(!s.contains("messages") && s.contains("log"), "old key not migrated");
+	CHECK(load_log().size() == 3, "migrated log did not round trip");
+}
+
+QPushButton *button_starting_with(QWidget *root, const QString &prefix) {
+	for (auto *b : root->findChildren<QPushButton *>())
+		if (b->text().startsWith(prefix))
+			return b;
+	return nullptr;
+}
+
+}
+
+int main(int argc, char **argv) {
+	qputenv("QT_QPA_PLATFORM", "offscreen");
+	QApplication app(argc, argv);
+	QApplication::setOrganizationName("orthogram-test");
+	QApplication::setApplicationName("OrthoGramTest");
+	qRegisterMetaType<Event>();
+	qRegisterMetaType<AudioSettings>();
+	qRegisterMetaType<EncoderSettings>();
+
+	test_macros();
+	test_settings_migration();
+	test_log_migration();
+
+	CHECK(call_sign_from_text("dl1abc") == "DL1ABC", "plain");
+	CHECK(call_sign_from_text("  DL1ABC: ") == "DL1ABC", "punctuation: '%s'", qPrintable(call_sign_from_text("  DL1ABC: ")));
+	CHECK(call_sign_from_text("(N0CALL),") == "N0CALL", "brackets");
+	CHECK(call_sign_from_text("DL1ABC de N0CALL").isEmpty(), "multiple words accepted");
+	CHECK(call_sign_from_text("TOOLONGCALL").isEmpty(), "10 chars accepted");
+	CHECK(call_sign_from_text("DL1ABC/P").isEmpty(), "slash accepted");
+	CHECK(call_sign_from_text("Łódź").isEmpty(), "non-ASCII accepted");
+	CHECK(call_sign_from_text("").isEmpty(), "empty accepted");
+	CHECK(call_sign_from_text("59").isEmpty() && call_sign_from_text("73!").isEmpty(), "bare number accepted as call");
+
+	CHECK(grid_from_text("jo62QM,") == "JO62qm", "grid: '%s'", qPrintable(grid_from_text("jo62QM,")));
+	CHECK(grid_from_text("(FN31)") == "FN31" && grid_from_text("FN31pr42") == "FN31pr42", "grid variants");
+	CHECK(grid_from_text("JO6").isEmpty() && grid_from_text("ZZ99").isEmpty() && grid_from_text("hello").isEmpty(),
+		"invalid grid accepted");
+
+	CHECK(rst_from_text("59") == "59" && rst_from_text(" 599.") == "599", "plain rst");
+	CHECK(rst_from_text("-12,") == "-12" && rst_from_text("(+05)") == "+05", "signed rst: '%s' '%s'",
+		qPrintable(rst_from_text("-12,")), qPrintable(rst_from_text("(+05)")));
+	CHECK(rst_from_text("5999").isEmpty() && rst_from_text("59dB").isEmpty() && rst_from_text("JO62").isEmpty(),
+		"invalid rst accepted");
+
+	{
+		QSettings s;
+		s.setValue("callSign", "N0CALL");
+		s.setValue("draftText", "left over from an old build");
+		s.setValue("qso/call", "OLD1CALL");
+		QFile::remove("app_test_log.adi");
+		s.setValue("adif/path", QDir::current().absoluteFilePath("app_test_log.adi"));
+	}
+	MainWindow window;
+	window.resize(820, 760);
+	window.show();
+
+	auto *tx = window.findChild<QPlainTextEdit *>();
+	auto *other = window.findChild<QLineEdit *>();
+	CHECK(tx && other, "transmit pane or call field missing");
+	CHECK(tx && tx->toPlainText().isEmpty(), "transmit pane not empty at startup");
+	CHECK(other && other->text().isEmpty(), "other station call sign not blank at startup: '%s'",
+		other ? qPrintable(other->text()) : "");
+	CHECK(!QSettings().contains("draftText"), "old draft not removed");
+	auto *rx = window.findChild<QTextEdit *>();
+	CHECK(rx && rx->toPlainText().contains("this is a test"), "receive pane does not show the migrated log");
+	CHECK(window.findChildren<QPushButton *>().size() >= kMacroCount + 4, "macro buttons missing");
+
+	if (tx && other) {
+		other->setText("DL1ABC");
+		QPushButton *answer = button_starting_with(&window, "F2");
+		CHECK(answer && answer->text().contains("Answer"), "F2 not labelled Answer");
+		if (answer)
+			answer->click();
+		CHECK(tx->toPlainText() == "DL1ABC de N0CALL ", "F2 inserted '%s'", qPrintable(tx->toPlainText()));
+		tx->insertPlainText(std::string(200, 'x').c_str());
+		QLabel *budget = nullptr;
+		for (auto *l : window.findChildren<QLabel *>())
+			if (l->text().contains("sent as"))
+				budget = l;
+		// 217 bytes: breaks after "N0CALL", then the 200 byte word is split hard.
+		CHECK(budget && budget->text().contains("sent as 3 messages"), "long text budget wrong: '%s'",
+			budget ? qPrintable(budget->text()) : "none");
+		tx->setPlainText("DL1ABC de N0CALL: rig is a laptop speaker, antenna is a mic");
+	}
+
+	// Appearance preference. Offscreen ignores color scheme requests, which
+	// also exercises the Fusion fallback used on such platforms.
+	{
+		auto dark_ui = [] { return QApplication::palette().color(QPalette::Window).lightness() < 128; };
+		bool system_dark = dark_ui();
+		apply_appearance(Appearance::Dark);
+		CHECK(dark_ui(), "dark mode not applied");
+		apply_appearance(Appearance::Light);
+		CHECK(!dark_ui(), "light mode not applied");
+		apply_appearance(Appearance::System);
+		CHECK(dark_ui() == system_dark, "system appearance not restored");
+		Settings st = Settings::load();
+		st.appearance = Appearance::Dark;
+		st.save();
+		CHECK(Settings::load().appearance == Appearance::Dark, "appearance not saved");
+		st.appearance = Appearance::System;
+		st.save();
+	}
+
+	// Band and preset dropdowns (US plan by default).
+	{
+		QComboBox *band = nullptr, *preset = nullptr;
+		for (auto *c : window.findChildren<QComboBox *>()) {
+			if (c->findData(QString("1.25m")) >= 0)
+				band = c;
+			else if (c->itemText(0) == "No band" || c->itemText(0) == "Frequency")
+				preset = c;
+		}
+		CHECK(band && preset, "band/preset dropdowns missing");
+		if (band && preset) {
+			CHECK(band->findData(QString("4m")) < 0, "4m offered under the US plan");
+			CHECK(!preset->isEnabled(), "presets enabled without a band");
+			band->setCurrentIndex(band->findData(QString("2m")));
+			CHECK(preset->isEnabled(), "presets disabled for 2m");
+			QStringList items;
+			for (int i = 0; i < preset->count(); ++i)
+				if (!preset->itemText(i).isEmpty())
+					items << preset->itemText(i);
+			CHECK(items.contains("145.510 FM") && items.contains("145.700 USB") && items.size() == 11,
+				"2m presets: %s", qPrintable(items.join(" | ")));
+			preset->setCurrentIndex(preset->findText("145.530 FM"));
+			CHECK(std::fabs(QSettings().value("adif/radioFrequency").toDouble() - 145.53) < 1e-9, "preset not saved");
+			CHECK(QSettings().value("adif/band").toString() == "2m", "band not saved");
+			band->setCurrentIndex(band->findData(QString("70cm")));
+			CHECK(QSettings().value("adif/radioFrequency").toDouble() == 0, "2m frequency kept after switching to 70cm");
+			CHECK(preset->findText("446.050 FM") >= 0, "70cm presets missing");
+			band->setCurrentIndex(band->findData(QString("2m")));
+			preset->setCurrentIndex(preset->findText("145.700 USB"));
+		}
+	}
+
+	// QSO logging.
+	{
+		QLineEdit *date = nullptr, *start = nullptr, *end = nullptr, *rst_sent = nullptr, *rst_rcvd = nullptr, *grid = nullptr;
+		for (auto *e : window.findChildren<QLineEdit *>()) {
+			if (e->inputMask().startsWith("9999-99-99"))
+				date = e;
+			else if (e->inputMask().startsWith("99:99:99"))
+				(start ? end : start) = e;
+			else if (e->toolTip().startsWith("Signal report you sent"))
+				rst_sent = e;
+			else if (e->toolTip().startsWith("Signal report you received"))
+				rst_rcvd = e;
+			else if (e->toolTip().startsWith("Their Maidenhead"))
+				grid = e;
+		}
+		CHECK(rst_sent && rst_rcvd && grid, "RST/grid fields missing");
+		QPushButton *log_button = button_starting_with(&window, "Log QSO");
+		CHECK(date && start && end && log_button && other, "QSO fields missing");
+		if (date && start && end && log_button && other) {
+			auto read_log = [] {
+				QFile f("app_test_log.adi");
+				return f.open(QIODevice::ReadOnly) ? QString::fromLatin1(f.readAll()) : QString();
+			};
+			other->clear();
+			date->setText("2026-11-27");
+			start->setText("23:58:30");
+			end->setText("00:03:10");
+			log_button->click();
+			CHECK(read_log().isEmpty(), "logged without a call sign");
+			CHECK(date->text() == "2026-11-27", "fields cleared after a failed log");
+
+			other->setText("DL1ABC");
+			if (rst_sent && rst_rcvd && grid) {
+				rst_sent->setText("59");
+				rst_rcvd->setText("-12");
+				grid->setText("jo6");
+				log_button->click();
+				CHECK(read_log().isEmpty() && grid->hasFocus() == grid->isActiveWindow(), "3-character grid accepted");
+				grid->setText("jo62QM");
+			}
+			log_button->click();
+			QString adi = read_log();
+			CHECK(adi.contains("<GRIDSQUARE:6>JO62qm <RST_SENT:2>59 <RST_RCVD:3>-12"), "rst/grid: %s", qPrintable(adi));
+			CHECK(rst_sent && rst_sent->text().isEmpty() && rst_rcvd->text().isEmpty() && grid->text().isEmpty(),
+				"RST/grid not cleared");
+			CHECK(adi.contains("<CALL:6>DL1ABC <QSO_DATE:8>20261127 <TIME_ON:6>235830 "
+				"<QSO_DATE_OFF:8>20261128 <TIME_OFF:6>000310 <MODE:4>OFDM"), "QSO record: %s", qPrintable(adi));
+			CHECK(adi.contains("<BAND:2>2m") && adi.contains("<FREQ:5>145.7"), "band/freq missing: %s", qPrintable(adi));
+			CHECK(adi.contains("<STATION_CALLSIGN:6>N0CALL"), "station call missing");
+			CHECK(other->text().isEmpty() && date->text() == "--" && start->text() == "::" && end->text() == "::",
+				"fields not cleared: '%s' '%s' '%s' '%s'", qPrintable(other->text()), qPrintable(date->text()),
+				qPrintable(start->text()), qPrintable(end->text()));
+			CHECK(rx && rx->toPlainText().contains("QSO logged, 2026-11-27 23:58-00:03 UTC"), "no confirmation in receive pane");
+
+			// Bad time is refused and nothing more is written.
+			other->setText("G4XYZ");
+			date->setText("2026-11-28");
+			start->setText("25:00:00");
+			log_button->click();
+			CHECK(!read_log().contains("G4XYZ") && other->text() == "G4XYZ", "invalid time accepted");
+			other->setText("DL1ABC");
+			QFile::remove("app_test_log.adi");
+		}
+	}
+
+	if (argc > 1) {
+		QTimer::singleShot(300, [&] {
+			QPixmap shot = window.grab();
+			CHECK(shot.save(QString::fromLocal8Bit(argv[1])), "cannot save screenshot");
+			app.quit();
+		});
+		app.exec();
+	}
+
+	QSettings().clear();
+	std::printf("%d/%d checks passed\n", checks - failures, checks);
+	return failures ? 1 : 0;
+}

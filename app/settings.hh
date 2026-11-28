@@ -1,0 +1,111 @@
+/*
+Persistent application settings
+*/
+
+#pragma once
+
+#include <QDateTime>
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include "band_plans.hh"
+#include "modem.hh"
+
+class QSettings;
+
+namespace orthogram {
+
+struct AudioSettings {
+	QString device;            // empty = system default
+	int rate = 48000;
+	Channel channel = Channel::Mono;
+
+	bool operator==(const AudioSettings &o) const {
+		return device == o.device && rate == o.rate && channel == o.channel;
+	}
+
+	bool operator!=(const AudioSettings &o) const {
+		return !(*this == o);
+	}
+};
+
+enum class Appearance { System, Light, Dark };
+
+struct Settings {
+	QString call_sign = QStringLiteral("ANONYMOUS");
+	Appearance appearance = Appearance::System;
+
+	AudioSettings output;
+	AudioSettings input;
+	int carrier_frequency = 1500;
+	bool ultrasonic = false;
+	int noise_symbols = 6;
+	bool fancy_header = false;
+
+	bool repeater = false;
+	int repeater_delay = 1;     // seconds
+	int repeater_debounce = 60; // seconds, 0 = allow bouncing
+
+	// ADIF log. "Log QSO" always writes to it; per-message records are an
+	// option because they would duplicate logged QSOs.
+	bool adif_log_messages = false;
+	QString adif_path;          // empty = default_adif_path()
+	bool adif_log_sent = true;  // with adif_log_messages: also log what we send
+	BandPlan band_plan = BandPlan::US;
+	QString band;               // ADIF band from the main window, empty = not set
+	double radio_freq_mhz = 0;  // dial frequency for FREQ/BAND, 0 = unknown
+	QString my_grid;            // Maidenhead locator for MY_GRIDSQUARE
+
+	QString adifPath() const;
+
+	static QString default_adif_path();
+
+
+	EncoderSettings encoder() const {
+		EncoderSettings e;
+		e.carrier_frequency = carrier_frequency;
+		e.noise_symbols = noise_symbols;
+		e.fancy_header = fancy_header;
+		return e;
+	}
+
+	// Allowed carrier range for the current output configuration; same
+	// rules as the Android app.
+	int max_carrier() const;
+
+	int min_carrier() const;
+
+	// Clamp everything into valid ranges (also used after loading).
+	void sanitize();
+
+	static Settings load();
+
+	void save() const;
+};
+
+struct LogEntry {
+	enum class Kind { Received, Sent, Info };
+	QDateTime time;
+	Kind kind = Kind::Info;
+	QString call;
+	QString info;  // "Received", "Transmitted", "Got ping", ...
+	QString text;  // message body, empty for info lines
+};
+
+// Session log, oldest first.
+QList<LogEntry> load_log();
+
+void save_log(const QList<LogEntry> &log);
+
+constexpr int kMaxLogEntries = 500;
+
+// One-time copy of settings, macros and log from the app's earlier identity
+// (Rattlegram desktop) into OrthoGram's, if OrthoGram has none yet. The old
+// store is left untouched. Returns true if anything was copied.
+bool migrate_settings(QSettings &from);
+
+// The settings store of the earlier Rattlegram desktop build.
+QString legacy_settings_organization();
+
+}

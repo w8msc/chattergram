@@ -1,0 +1,460 @@
+/*
+orthogram-cli: encode/decode WAV files, or send/listen on audio devices
+*/
+
+#include <atomic>
+#include <chrono>
+#include <cerrno>
+#include <cctype>
+#include <csignal>
+#include <ctime>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <thread>
+
+#include "adif.hh"
+#include "audio_engine.hh"
+#include "modem.hh"
+#include "wav.hh"
+
+using namespace orthogram;
+
+namespace {
+
+const char *usage =
+	"usage:\n"
+	"  orthogram-cli encode [tx options] [-o FILE] [MESSAGE]\n"
+	"  orthogram-cli send   [tx options] [-d DEVICE] [MESSAGE]\n"
+	"      MESSAGE      UTF-8 text, at most 170 bytes; omit for a ping, '-' reads stdin\n"
+	"      -i FILE      read the message from a UTF-8 text file instead ('-' for stdin)\n"
+	"      -o FILE      output WAV (default: orthogram.wav, '-' for stdout)\n"
+	"      -c CALL      call sign, up to 9 of A-Z 0-9 (default: ANONYMOUS)\n"
+	"      -r RATE      8000, 16000, 32000, 44100 or 48000\n"
+	"                   (default: 8000 for encode, 48000 for send)\n"
+	"      -f HZ        carrier frequency (default: 1500)\n"
+	"      -n SYMBOLS   leading noise symbols: 0 1 3 6 11 22 (default: 6)\n"
+	"      -C CHANNEL   mono, left, right or analytic (default: mono)\n"
+	"      --fancy      append the call sign as a visual spectrogram header\n"
+	"\n"
+	"  orthogram-cli decode [rx options] FILE\n"
+	"  orthogram-cli listen [rx options] [-d DEVICE] [-r RATE]\n"
+	"      FILE         input WAV, 16 bit PCM, mono or stereo ('-' for stdin)\n"
+	"      -C CHANNEL   mono, left, right, sum or analytic\n"
+	"                   (decode default: mono for mono files, sum for stereo files)\n"
+	"      -r RATE      capture rate for listen (default: 48000)\n"
+	"      -v           also print sync and failure events to stderr\n"
+	"      --json       print every event as one JSON object per line\n"
+	"      --adif FILE  append received messages and pings to an ADIF log (listen only)\n"
+	"      --mycall CALL  your call sign for STATION_CALLSIGN in the log\n"
+	"      --freq MHZ   radio dial frequency for FREQ/BAND in the log\n"
+	"      --band BAND  ADIF band for the log, e.g. 2m or 70cm\n"
+	"      --grid LOC   your Maidenhead locator for MY_GRIDSQUARE in the log\n"
+	"\n"
+	"  orthogram-cli devices\n"
+	"      list audio input and output devices; pass a name to -d\n"
+	"\n"
+	"decode exits 0 if at least one message or ping was received, 1 otherwise.\n"
+	"listen runs until interrupted.\n";
+
+[[noreturn]] void die(const std::string &msg) {
+	std::cerr << "orthogram-cli: " << msg << std::endl;
+	std::exit(2);
+}
+
+int parse_int(const char *opt, const char *arg) {
+	if (!arg)
+		die(std::string(opt) + " needs an argument");
+	char *end;
+	long v = std::strtol(arg, &end, 10);
+	if (*arg == 0 || *end != 0)
+		die(std::string(opt) + ": not a number: " + arg);
+	return static_cast<int>(v);
+}
+
+bool parse_channel(const std::string &s, Channel &c, bool decoder) {
+	if (s == "mono")
+		c = Channel::Mono;
+	else if (s == "left")
+		c = Channel::Left;
+	else if (s == "right")
+		c = Channel::Right;
+	else if (s == "sum" && decoder)
+		c = Channel::Sum;
+	else if (s == "analytic")
+		c = Channel::Analytic;
+	else
+		return false;
+	return true;
+}
+
+std::string json_escape(const std::string &s) {
+	std::string out;
+	for (unsigned char c : s) {
+		switch (c) {
+			case '"':
+				out += "\\\"";
+				break;
+			case '\\':
+				out += "\\\\";
+				break;
+			case '\n':
+				out += "\\n";
+				break;
+			case '\r':
+				out += "\\r";
+				break;
+			case '\t':
+				out += "\\t";
+				break;
+			default:
+				if (c < 0x20) {
+					char buf[8];
+					std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+					out += buf;
+				} else {
+					out += static_cast<char>(c);
+				}
+		}
+	}
+	return out;
+}
+
+// Reads a message from a file or stdin ("-"). Drops a UTF-8 byte order mark
+// and trailing line breaks, which editors add but nobody means to send, and
+// turns CRLF into LF.
+std::string read_message(const std::string &path) {
+	std::string text;
+	if (path == "-") {
+		text.assign(std::istreambuf_iterator<char>(std::cin), {});
+	} else {
+		std::ifstream f(path, std::ios::binary);
+		if (!f)
+			die("cannot open " + path + ": " + std::strerror(errno));
+		text.assign(std::istreambuf_iterator<char>(f), {});
+		if (f.bad())
+			die("error reading " + path);
+	}
+	if (text.compare(0, 3, "\xEF\xBB\xBF") == 0)
+		text.erase(0, 3);
+	// Windows line endings would spend a byte of the budget per line on '\r'.
+	std::string::size_type pos = 0;
+	while ((pos = text.find("\r\n", pos)) != std::string::npos)
+		text.erase(pos, 1);
+	while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
+		text.pop_back();
+	return text;
+}
+
+struct Options {
+	// shared
+	int rate = 0;
+	bool channel_given = false;
+	Channel channel = Channel::Mono;
+	std::string device;
+	// tx
+	std::string out = "orthogram.wav", call = "ANONYMOUS", message;
+	bool have_message = false;
+	EncoderSettings settings;
+	// rx
+	std::string in;
+	bool verbose = false, json = false;
+	std::string adif, mycall, grid, band;
+	double freq = 0;
+};
+
+void set_message(Options &o, std::string message) {
+	if (o.have_message)
+		die("give the message only once: as an argument, with -i FILE, or as '-'");
+	o.message = std::move(message);
+	o.have_message = true;
+}
+
+Options parse(int argc, char **argv, bool tx, bool takes_device) {
+	Options o;
+	for (int i = 0; i < argc; ++i) {
+		std::string a = argv[i];
+		const char *next = i + 1 < argc ? argv[i + 1] : nullptr;
+		if (a == "-h" || a == "--help") {
+			std::cout << usage;
+			std::exit(0);
+		} else if (a == "-r") {
+			o.rate = parse_int("-r", next), ++i;
+		} else if (a == "-C" && next) {
+			if (!parse_channel(argv[++i], o.channel, !tx))
+				die(std::string("unknown channel: ") + argv[i]);
+			o.channel_given = true;
+		} else if (a == "-d" && next && takes_device) {
+			o.device = argv[++i];
+		} else if (tx && a == "-o" && next) {
+			o.out = argv[++i];
+		} else if (tx && a == "-c" && next) {
+			o.call = argv[++i];
+		} else if (tx && a == "-f") {
+			o.settings.carrier_frequency = parse_int("-f", next), ++i;
+		} else if (tx && a == "-n") {
+			o.settings.noise_symbols = parse_int("-n", next), ++i;
+		} else if (tx && a == "--fancy") {
+			o.settings.fancy_header = true;
+		} else if (!tx && a == "-v") {
+			o.verbose = true;
+		} else if (!tx && a == "--json") {
+			o.json = true;
+		} else if (!tx && takes_device && a == "--adif" && next) {
+			o.adif = argv[++i];
+		} else if (!tx && takes_device && a == "--mycall" && next) {
+			o.mycall = argv[++i];
+		} else if (!tx && takes_device && a == "--band" && next) {
+			o.band = argv[++i];
+			if (!adif_band_known(o.band))
+				die("--band: not an ADIF band: " + o.band);
+		} else if (!tx && takes_device && a == "--grid" && next) {
+			o.grid = argv[++i];
+		} else if (!tx && takes_device && a == "--freq" && next) {
+			char *end;
+			o.freq = std::strtod(argv[++i], &end);
+			if (*end || o.freq < 0)
+				die(std::string("--freq: not a frequency in MHz: ") + argv[i]);
+		} else if (tx && a == "-i" && next) {
+			set_message(o, read_message(argv[++i]));
+		} else if (a == "-") {
+			if (tx) {
+				set_message(o, read_message("-"));
+			} else {
+				o.in = a;
+			}
+		} else if (a.size() > 1 && a[0] == '-') {
+			die("unknown or incomplete option " + a);
+		} else if (tx) {
+			set_message(o, a);
+		} else if (o.in.empty()) {
+			o.in = a;
+		} else {
+			die("more than one input file given");
+		}
+	}
+	if (!o.mycall.empty() && !validate_call_sign(o.mycall).empty())
+		die("--mycall: " + validate_call_sign(o.mycall));
+	if (!o.grid.empty() && !valid_gridsquare(o.grid))
+		die("--grid: not a 2, 4, 6 or 8 character Maidenhead locator: " + o.grid);
+	if (o.rate && !rate_supported(o.rate))
+		die("unsupported sample rate " + std::to_string(o.rate));
+	if (tx) {
+		std::string why = validate_call_sign(o.call);
+		if (!why.empty())
+			die(why);
+		if (o.message.size() > kPayloadMax)
+			die("message is " + std::to_string(o.message.size()) + " bytes, maximum is " + std::to_string(kPayloadMax)
+				+ " (a byte budget, not characters: non-ASCII characters take 2-4 bytes)");
+		if (o.message.find('\0') != std::string::npos)
+			die("message may not contain NUL bytes");
+		if (o.settings.noise_symbols < 0)
+			die("noise symbols must not be negative");
+	}
+	return o;
+}
+
+Decoder::EventHandler printer(const Options &o, int &received) {
+	return [&o, &received](const Event &ev) {
+		bool success = ev.type == Event::Type::Received || ev.type == Event::Type::Ping;
+		received += success;
+		if (o.json) {
+			std::cout << "{\"event\":\"" << to_string(ev.type) << "\"";
+			if (!ev.call_sign.empty())
+				std::cout << ",\"call\":\"" << json_escape(ev.call_sign) << "\"";
+			if (ev.type != Event::Type::PreambleFail && ev.type != Event::Type::HeapError)
+				std::cout << ",\"mode\":" << ev.mode << ",\"cfo\":" << ev.cfo;
+			if (ev.type == Event::Type::Received)
+				std::cout << ",\"flipped_bits\":" << ev.flipped_bits
+					<< ",\"message\":\"" << json_escape(ev.payload) << "\"";
+			std::cout << "}" << std::endl;
+			return;
+		}
+		if (ev.type == Event::Type::Received)
+			std::cout << "[" << ev.call_sign << "] " << ev.payload << std::endl;
+		else if (ev.type == Event::Type::Ping)
+			std::cout << "[" << ev.call_sign << "] ping" << std::endl;
+		if (!o.verbose)
+			return;
+		std::cerr << to_string(ev.type);
+		if (!ev.call_sign.empty())
+			std::cerr << " call=" << ev.call_sign;
+		if (ev.type != Event::Type::PreambleFail && ev.type != Event::Type::HeapError)
+			std::cerr << " mode=" << ev.mode << " cfo=" << ev.cfo << "Hz";
+		if (ev.type == Event::Type::Received)
+			std::cerr << " flipped_bits=" << ev.flipped_bits;
+		std::cerr << std::endl;
+	};
+}
+
+void open_audio(AudioEngine &audio) {
+	std::string err;
+	if (!audio.init(err))
+		die(err);
+}
+
+int cmd_encode(int argc, char **argv) {
+	Options o = parse(argc, argv, true, false);
+	int rate = o.rate ? o.rate : 8000;
+	Wav wav;
+	wav.rate = rate;
+	wav.channels = channel_count(o.channel);
+	wav.samples = encode(rate, o.message, o.call, o.settings, o.channel);
+	if (wav.samples.empty())
+		die("encoder failed");
+	std::string error;
+	if (!write_wav(o.out, wav, error))
+		die(error);
+	if (o.out != "-")
+		std::cerr << "wrote " << o.out << ": " << wav.frames() / double(rate) << " s at " << rate << " Hz\n";
+	return 0;
+}
+
+int cmd_send(int argc, char **argv) {
+	Options o = parse(argc, argv, true, true);
+	int rate = o.rate ? o.rate : 48000;
+	std::vector<int16_t> samples = encode(rate, o.message, o.call, o.settings, o.channel);
+	if (samples.empty())
+		die("encoder failed");
+	double seconds = samples.size() / double(channel_count(o.channel) * rate);
+	AudioEngine audio;
+	open_audio(audio);
+	std::string err, note;
+	if (!audio.play(std::move(samples), o.device, rate, channel_count(o.channel), err, note))
+		die(err);
+	if (!note.empty())
+		std::cerr << "orthogram-cli: " << note << std::endl;
+	std::cerr << "sending " << seconds << " s at " << rate << " Hz via " << audio.backend() << std::endl;
+	while (!audio.playback_finished())
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	// Let the device play out what it has buffered.
+	std::this_thread::sleep_for(std::chrono::milliseconds(250));
+	audio.stop_playback();
+	return 0;
+}
+
+int cmd_decode(int argc, char **argv) {
+	Options o = parse(argc, argv, false, false);
+	if (o.in.empty())
+		die("no input file given");
+	Wav wav;
+	std::string error;
+	if (!read_wav(o.in, wav, error))
+		die(error);
+	if (!rate_supported(wav.rate))
+		die("unsupported sample rate " + std::to_string(wav.rate) + " (resample to 8000, 16000, 32000, 44100 or 48000)");
+	if (!o.channel_given)
+		o.channel = wav.channels == 1 ? Channel::Mono : Channel::Sum;
+	if (channel_count(o.channel) != wav.channels)
+		die("channel selection does not match the file's channel count");
+	auto decoder = Decoder::create(wav.rate);
+	if (!decoder)
+		die("cannot create decoder");
+	int received = 0;
+	auto handler = printer(o, received);
+	decoder->feed(wav.samples.data(), wav.frames(), o.channel, handler);
+	decoder->flush(o.channel, handler);
+	return received ? 0 : 1;
+}
+
+std::atomic<bool> interrupted{false};
+
+int cmd_listen(int argc, char **argv) {
+	Options o = parse(argc, argv, false, true);
+	if (!o.in.empty())
+		die("listen takes no file; use decode for WAV files");
+	int rate = o.rate ? o.rate : 48000;
+	auto decoder = Decoder::create(rate);
+	if (!decoder)
+		die("cannot create decoder");
+	AudioEngine audio;
+	open_audio(audio);
+	std::string err, note;
+	int ch = channel_count(o.channel);
+	if (!audio.start_capture(o.device, rate, ch, err, note))
+		die(err);
+	if (!note.empty())
+		std::cerr << "orthogram-cli: " << note << std::endl;
+	std::cerr << "listening at " << rate << " Hz via " << audio.backend() << ", Ctrl-C to stop" << std::endl;
+	std::signal(SIGINT, [](int) { interrupted = true; });
+	std::signal(SIGTERM, [](int) { interrupted = true; });
+	int received = 0;
+	auto print = printer(o, received);
+	Decoder::EventHandler handler = [&](const Event &ev) {
+		print(ev);
+		bool log = ev.type == Event::Type::Received || ev.type == Event::Type::Ping;
+		if (o.adif.empty() || !log || ev.call_sign.empty())
+			return;
+		AdifRecord r;
+		r.call = ev.call_sign;
+		r.station_callsign = o.mycall;
+		for (auto &c : r.station_callsign)
+			c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+		r.time = std::time(nullptr);
+		r.band = o.band;
+		r.freq_mhz = o.freq;
+		r.my_gridsquare = o.grid;
+		r.comment = ev.type == Event::Type::Ping ? "RX: ping" : "RX: " + ev.payload;
+		std::string err;
+		if (!adif_append(o.adif, r, ORTHOGRAM_VERSION, err))
+			std::cerr << "orthogram-cli: " << err << std::endl;
+	};
+	std::vector<int16_t> buf(frames_per_symbol(rate) * ch);
+	uint64_t overruns = 0;
+	while (!interrupted) {
+		size_t n = audio.read_capture(buf.data(), buf.size() / ch);
+		if (n)
+			decoder->feed(buf.data(), n, o.channel, handler);
+		else
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		if (audio.capture_overruns() != overruns) {
+			overruns = audio.capture_overruns();
+			std::cerr << "orthogram-cli: input overrun, " << overruns << " frames dropped so far" << std::endl;
+		}
+	}
+	audio.stop_capture();
+	decoder->flush(o.channel, handler);
+	return 0;
+}
+
+int cmd_devices() {
+	AudioEngine audio;
+	open_audio(audio);
+	std::cout << "backend: " << audio.backend() << "\n\ninputs:\n";
+	for (const auto &d : audio.capture_devices())
+		std::cout << (d.is_default ? "  * " : "    ") << d.name << "\n";
+	std::cout << "\noutputs:\n";
+	for (const auto &d : audio.playback_devices())
+		std::cout << (d.is_default ? "  * " : "    ") << d.name << "\n";
+	std::cout << "\n(* = system default)\n";
+	return 0;
+}
+
+}
+
+int main(int argc, char **argv) {
+	if (argc < 2) {
+		std::cerr << usage;
+		return 2;
+	}
+	std::string cmd = argv[1];
+	if (cmd == "encode")
+		return cmd_encode(argc - 2, argv + 2);
+	if (cmd == "decode")
+		return cmd_decode(argc - 2, argv + 2);
+	if (cmd == "send")
+		return cmd_send(argc - 2, argv + 2);
+	if (cmd == "listen")
+		return cmd_listen(argc - 2, argv + 2);
+	if (cmd == "devices")
+		return cmd_devices();
+	if (cmd == "-h" || cmd == "--help" || cmd == "help") {
+		std::cout << usage;
+		return 0;
+	}
+	die("unknown command " + cmd);
+}
