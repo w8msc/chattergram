@@ -69,8 +69,13 @@ if(UNIX AND NOT APPLE)
 	install(TARGETS chattergram RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 	install(FILES chattergram.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
 		RENAME org.chattergram.ChatterGram.desktop)
-	install(FILES "${_icon_png}" DESTINATION ${CMAKE_INSTALL_DATADIR}/pixmaps
-		RENAME org.chattergram.ChatterGram.png)
+	# Icon theme sizes (tools/make_icon.py). The hicolor theme is searched
+	# under every XDG data dir, so this also works for a ~/.local prefix.
+	foreach(size 256 512)
+		install(FILES icons/chattergram-${size}.png
+			DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
+			RENAME org.chattergram.ChatterGram.png)
+	endforeach()
 	install(FILES ../LICENSE ../THIRD_PARTY_NOTICES.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 else()
 	install(TARGETS chattergram BUNDLE DESTINATION .)

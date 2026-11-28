@@ -6,5 +6,5 @@ Comment=Send and receive text messages over audio (COFDM, Rattlegram compatible)
 Exec=chattergram
 Icon=org.chattergram.ChatterGram
 Terminal=false
-Categories=Network;HamRadio;Utility;
+Categories=Network;HamRadio;
 Keywords=COFDM;OFDM;modem;radio;ham;audio;Rattlegram;

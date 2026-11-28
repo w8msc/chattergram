@@ -25,6 +25,14 @@ downloaded at configure time (pinned by hash).
     open build/app/ChatterGram.app      # macOS
     build/app/chattergram                # Linux
 
+To add ChatterGram to the Linux desktop menu without root, install into
+your home folder (`~/.local/bin` must be on your `PATH`):
+
+    cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/.local
+    cmake --build build -j && cmake --install build
+
+or system wide with the default prefix and `sudo cmake --install build`.
+
 Pass `-DCHATTERGRAM_BUILD_APP=OFF` to build only the core and CLI (no Qt).
 
 On x86-64 the core is built with `-march=x86-64-v2` (SSE4.1) by default;

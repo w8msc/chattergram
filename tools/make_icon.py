@@ -4,6 +4,7 @@ library only: a rounded square with a row of orthogonal carriers under a
 smooth spectral envelope.
 
     python3 tools/make_icon.py app/icons/chattergram.png
+    python3 tools/make_icon.py app/icons/chattergram-256.png 256   # other sizes
 """
 
 import math
@@ -95,15 +96,17 @@ def pixel(x, y):
     return (c[0], c[1], c[2], 255)
 
 
-def render():
+def render(size=SIZE):
+    """Draws the SIZE x SIZE design at size x size pixels."""
+    k = SIZE / size
     rows = []
-    for py in range(SIZE):
+    for py in range(size):
         row = bytearray([0])  # PNG filter: none
-        for px in range(SIZE):
+        for px in range(size):
             acc = [0.0, 0.0, 0.0, 0.0]
             for sy in range(SS):
                 for sx in range(SS):
-                    r, g, b, a = pixel(px + (sx + 0.5) / SS, py + (sy + 0.5) / SS)
+                    r, g, b, a = pixel((px + (sx + 0.5) / SS) * k, (py + (sy + 0.5) / SS) * k)
                     acc[0] += r * a
                     acc[1] += g * a
                     acc[2] += b * a
@@ -118,12 +121,12 @@ def render():
     return b"".join(rows)
 
 
-def write_png(path, raw):
+def write_png(path, raw, size=SIZE):
     def chunk(kind, data):
         c = struct.pack(">I", len(data)) + kind + data
         return c + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
-    ihdr = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 6, 0, 0, 0)
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
     with open(path, "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n")
         f.write(chunk(b"IHDR", ihdr))
@@ -133,5 +136,6 @@ def write_png(path, raw):
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "chattergram.png"
-    write_png(out, render())
+    size = int(sys.argv[2]) if len(sys.argv) > 2 else SIZE
+    write_png(out, render(size), size)
     print("wrote", out)
