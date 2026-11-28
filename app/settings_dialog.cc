@@ -107,13 +107,16 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	auto *station_form = new QFormLayout(station);
 	call_sign = new QLineEdit(s.call_sign, station);
 	call_sign->setValidator(new QRegularExpressionValidator(QRegularExpression("[A-Za-z0-9 ]{0,9}"), call_sign));
-	call_sign->setPlaceholderText(tr("Up to 9 letters and digits"));
+	call_sign->setPlaceholderText(tr("required, up to 9 letters and digits"));
 	station_form->addRow(tr("Call sign:"), call_sign);
 	my_grid = new QLineEdit(s.my_grid, station);
 	my_grid->setValidator(new QRegularExpressionValidator(
 		QRegularExpression("([A-Ra-r]{2}([0-9]{2}([A-Xa-x]{2}([0-9]{2})?)?)?)?"), my_grid));
-	my_grid->setPlaceholderText(tr("optional, e.g. JO62qm"));
+	my_grid->setPlaceholderText(tr("required, e.g. FN31 or JO62qm"));
 	station_form->addRow(tr("Grid square:"), my_grid);
+	station_hint = new QLabel(station);
+	station_hint->setWordWrap(true);
+	station_form->addRow(station_hint);
 	band_plan = new QComboBox(station);
 	for (BandPlan p : {BandPlan::US, BandPlan::IARU_R1})
 		band_plan->addItem(QString::fromLatin1(band_plan_name(p)), static_cast<int>(p));
@@ -340,14 +343,30 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	layout->addWidget(buttons);
 	connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
 	connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+	// Both may be left empty so other settings can still be saved, but
+	// transmitting stays locked until they are filled in.
 	auto validate = [this, buttons] {
-		bool ok = validate_call_sign(call_sign->text().toStdString()).empty();
-		ok &= my_grid->text().isEmpty() || valid_gridsquare(my_grid->text().toStdString());
-		buttons->button(QDialogButtonBox::Ok)->setEnabled(ok);
+		QString call = call_sign->text().trimmed();
+		QString grid = my_grid->text();
+		bool call_ok = validate_call_sign(call.toStdString()).empty();
+		bool grid_ok = valid_station_grid(grid);
+		buttons->button(QDialogButtonBox::Ok)->setEnabled((call.isEmpty() || call_ok) && (grid.isEmpty() || grid_ok));
+		if (call_ok && grid_ok) {
+			station_hint->setText(tr("Transmitting is unlocked."));
+			station_hint->setStyleSheet(QString());
+		} else {
+			station_hint->setText(tr("Your call sign and grid square (4 or 6 characters) are required "
+				"before ChatterGram will transmit."));
+			station_hint->setStyleSheet(QStringLiteral("QLabel { color: #c62828; }"));
+		}
 	};
 	connect(call_sign, &QLineEdit::textChanged, this, validate);
 	connect(my_grid, &QLineEdit::textChanged, this, validate);
 	validate();
+	if (!validate_call_sign(call_sign->text().trimmed().toStdString()).empty())
+		call_sign->setFocus();
+	else if (!valid_station_grid(my_grid->text()))
+		my_grid->setFocus();
 
 	connect(out_rate, &QComboBox::currentIndexChanged, this, &SettingsDialog::updateCarrierRange);
 	connect(out_channel, &QComboBox::currentIndexChanged, this, &SettingsDialog::updateCarrierRange);
@@ -394,7 +413,7 @@ QString SettingsDialog::pttPort() const {
 
 Settings SettingsDialog::settings() const {
 	Settings s = base;
-	s.call_sign = call_sign->text().toUpper();
+	s.call_sign = call_sign->text().trimmed().toUpper();
 	s.output.device = out_device->currentData().toString();
 	s.output.rate = out_rate->currentData().toInt();
 	s.output.channel = static_cast<Channel>(out_channel->currentData().toInt());

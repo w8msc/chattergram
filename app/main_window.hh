@@ -134,6 +134,12 @@ private:
 
 	void updateTxIndicator();
 
+	// Enables transmitting only once call sign and grid square are set.
+	void updateTransmitLock();
+
+	// False (with a status message) while transmitting is locked.
+	bool canTransmit();
+
 	Settings settings;
 	QList<Macro> macros;
 	QList<LogEntry> entries;
@@ -152,6 +158,8 @@ private:
 	QLineEdit *qso_rst_sent, *qso_rst_rcvd, *qso_grid;
 	bool updating_combos = false;
 	QLabel *tx_indicator;
+	QPushButton *send_button, *ping_button;
+	QAction *send_action, *ping_action;
 	QList<QPushButton *> macro_buttons;
 	QList<QAction *> macro_actions;
 	QMenu *edit_macro_menu;

@@ -50,10 +50,13 @@ struct PttSettings {
 
 constexpr int kPttMaxDelayMs = 2000;
 
+// A grid square good enough to transmit with: 4, 6 or 8 characters.
+bool valid_station_grid(const QString &grid);
+
 enum class Appearance { System, Light, Dark };
 
 struct Settings {
-	QString call_sign = QStringLiteral("ANONYMOUS");
+	QString call_sign;          // required to transmit, see station_complete()
 	Appearance appearance = Appearance::System;
 
 	AudioSettings output;
@@ -77,7 +80,7 @@ struct Settings {
 	BandPlan band_plan = BandPlan::US;
 	QString band;               // ADIF band from the main window, empty = not set
 	double radio_freq_mhz = 0;  // dial frequency for FREQ/BAND, 0 = unknown
-	QString my_grid;            // Maidenhead locator for MY_GRIDSQUARE
+	QString my_grid;            // Maidenhead locator for MY_GRIDSQUARE, required to transmit
 
 	// Plain text log of every message sent and received.
 	QString message_log_path;   // empty = default_message_log_path()
@@ -90,6 +93,13 @@ struct Settings {
 	QString default_message_log_path() const;
 
 	QString messageLogPath() const;
+
+	// Transmitting stays locked until the station's call sign and grid
+	// square (at least 4 characters, e.g. FN31) are set.
+	bool station_complete() const;
+
+	// What is still missing for station_complete(), e.g. {"call sign"}.
+	QStringList station_missing() const;
 
 
 	EncoderSettings encoder() const {

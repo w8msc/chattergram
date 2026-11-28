@@ -189,7 +189,16 @@ MainWindow::MainWindow(QWidget *parent)
 	rebuildBandCombo();
 	updateMacroButtons();
 	updateTxIndicator();
-	my_call->setText(tr("My call: %1").arg(settings.call_sign));
+	updateTransmitLock();
+	if (!settings.station_complete()) {
+		// Ask right away, once the main window is up.
+		QTimer::singleShot(0, this, [this] {
+			QMessageBox::information(this, tr("Station Details Required"),
+				tr("Enter your call sign and grid square before transmitting. "
+				   "They are saved and only need to be entered once."));
+			openSettings();
+		});
+	}
 
 	worker = new ModemWorker;
 	worker->moveToThread(&worker_thread);
@@ -259,7 +268,7 @@ QWidget *MainWindow::createTransmitPane() {
 	clear->setToolTip(tr("Clear the transmit pane"));
 	connect(clear, &QPushButton::clicked, tx, &QPlainTextEdit::clear);
 	row->addWidget(clear);
-	auto *ping = new QPushButton(tr("Ping"), pane);
+	auto *ping = ping_button = new QPushButton(tr("Ping"), pane);
 	ping->setToolTip(describe(tr("Transmit just your call sign"), QKeySequence(Qt::CTRL | Qt::Key_P)));
 	connect(ping, &QPushButton::clicked, this, &MainWindow::queuePing);
 	row->addWidget(ping);
@@ -267,7 +276,7 @@ QWidget *MainWindow::createTransmitPane() {
 	stop->setToolTip(describe(tr("Stop transmitting and drop the queue"), QKeySequence(Qt::Key_Escape)));
 	connect(stop, &QPushButton::clicked, this, &MainWindow::stopAll);
 	row->addWidget(stop);
-	auto *send = new QPushButton(tr("Transmit"), pane);
+	auto *send = send_button = new QPushButton(tr("Transmit"), pane);
 	send->setDefault(true);
 	send->setToolTip(describe(tr("Transmit the transmit pane"), QKeySequence(Qt::CTRL | Qt::Key_Return)));
 	connect(send, &QPushButton::clicked, this, &MainWindow::transmitPane);
@@ -330,9 +339,9 @@ void MainWindow::createMenus() {
 	quit->setShortcut(QKeySequence::Quit);
 
 	QMenu *txm = menuBar()->addMenu(tr("&Transmit"));
-	QAction *send = txm->addAction(tr("&Transmit"), this, &MainWindow::transmitPane);
+	QAction *send = send_action = txm->addAction(tr("&Transmit"), this, &MainWindow::transmitPane);
 	send->setShortcuts({QKeySequence(Qt::CTRL | Qt::Key_Return), QKeySequence(Qt::CTRL | Qt::Key_Enter)});
-	QAction *ping = txm->addAction(tr("Send &Ping"), this, &MainWindow::queuePing);
+	QAction *ping = ping_action = txm->addAction(tr("Send &Ping"), this, &MainWindow::queuePing);
 	ping->setShortcut(Qt::CTRL | Qt::Key_P);
 	QAction *stop = txm->addAction(tr("&Stop and Drop Queue"), this, &MainWindow::stopAll);
 	stop->setShortcut(Qt::Key_Escape);
@@ -515,7 +524,7 @@ void MainWindow::updateBudget() {
 
 void MainWindow::transmitPane() {
 	QString text = tx->toPlainText();
-	if (text.trimmed().isEmpty())
+	if (text.trimmed().isEmpty() || !canTransmit())
 		return;
 	queueText(text, settings.call_sign, tr("Transmitted"));
 	tx->clear();
@@ -534,6 +543,8 @@ void MainWindow::queueText(const QString &text, const QString &call, const QStri
 }
 
 void MainWindow::queuePing() {
+	if (!canTransmit())
+		return;
 	queue.append({QByteArray(), settings.call_sign, tr("Sent ping")});
 	if (!is_transmitting && !gap_timer->isActive())
 		sendNext();
@@ -543,6 +554,11 @@ void MainWindow::queuePing() {
 void MainWindow::sendNext() {
 	if (is_transmitting || queue.isEmpty())
 		return;
+	if (!settings.station_complete()) {
+		queue.clear();
+		updateTxIndicator();
+		return;
+	}
 	Outgoing o = queue.takeFirst();
 	log(LogEntry::Kind::Sent, o.call, o.info, QString::fromUtf8(o.payload));
 	// Log our own messages (not repeats or pings) against the other station.
@@ -555,6 +571,33 @@ void MainWindow::sendNext() {
 	// Set immediately so a second click can't race the worker's confirmation.
 	is_transmitting = true;
 	updateTxIndicator();
+}
+
+void MainWindow::updateTransmitLock() {
+	bool ok = settings.station_complete();
+	for (QPushButton *b : {send_button, ping_button})
+		b->setEnabled(ok);
+	for (QAction *a : {send_action, ping_action})
+		a->setEnabled(ok);
+	QString locked = tr("Set your %1 in Settings to transmit").arg(settings.station_missing().join(tr(" and ")));
+	send_button->setToolTip(ok ? describe(tr("Transmit the transmit pane"), QKeySequence(Qt::CTRL | Qt::Key_Return)) : locked);
+	ping_button->setToolTip(ok ? describe(tr("Transmit just your call sign"), QKeySequence(Qt::CTRL | Qt::Key_P)) : locked);
+	if (ok) {
+		my_call->setText(tr("My call: %1  Grid: %2").arg(settings.call_sign, settings.my_grid));
+		my_call->setStyleSheet(QString());
+		my_call->setToolTip(QString());
+	} else {
+		my_call->setText(tr("Transmit locked: set call sign and grid"));
+		my_call->setStyleSheet(QStringLiteral("QLabel { color: #c62828; font-weight: bold; }"));
+		my_call->setToolTip(locked);
+	}
+}
+
+bool MainWindow::canTransmit() {
+	if (settings.station_complete())
+		return true;
+	setStatus(tr("Transmit locked: set your %1 in Settings").arg(settings.station_missing().join(tr(" and "))), true);
+	return false;
 }
 
 void MainWindow::stopAll() {
@@ -620,7 +663,7 @@ void MainWindow::applySettings(const Settings &next) {
 	settings.band = band;
 	settings.sanitize();
 	settings.save();
-	my_call->setText(tr("My call: %1").arg(settings.call_sign));
+	updateTransmitLock();
 	rebuildBandCombo();
 	if (look_changed)
 		apply_appearance(settings.appearance);
@@ -896,6 +939,8 @@ void MainWindow::onEvent(const Event &ev) {
 }
 
 void MainWindow::repeat(const Event &ev) {
+	if (!settings.station_complete())
+		return;
 	QByteArray payload(ev.payload.data(), ev.payload.size());
 	QString call = QString::fromStdString(ev.call_sign);
 	QDateTime now = QDateTime::currentDateTime();

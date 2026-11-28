@@ -7,6 +7,7 @@ Persistent application settings
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QObject>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -44,6 +45,23 @@ void save_audio(QSettings &s, const QString &group, const AudioSettings &a) {
 
 }
 
+bool valid_station_grid(const QString &grid) {
+	return grid.size() >= 4 && valid_gridsquare(grid.toStdString());
+}
+
+QStringList Settings::station_missing() const {
+	QStringList missing;
+	if (!validate_call_sign(call_sign.toStdString()).empty())
+		missing << QObject::tr("call sign");
+	if (!valid_station_grid(my_grid))
+		missing << QObject::tr("grid square");
+	return missing;
+}
+
+bool Settings::station_complete() const {
+	return station_missing().isEmpty();
+}
+
 int Settings::max_carrier() const {
 	return ultrasonic ? (output.rate - kBandwidth) / 2 : 3000;
 }
@@ -54,9 +72,11 @@ int Settings::min_carrier() const {
 
 void Settings::sanitize() {
 	Settings defaults;
-	if (!validate_call_sign(call_sign.toStdString()).empty())
+	call_sign = call_sign.trimmed().toUpper();
+	// "ANONYMOUS" was the placeholder of earlier builds and Rattlegram, not a
+	// call sign; make the user enter their own.
+	if (!validate_call_sign(call_sign.toStdString()).empty() || call_sign == "ANONYMOUS")
 		call_sign = defaults.call_sign;
-	call_sign = call_sign.toUpper();
 	if (!rate_supported(output.rate))
 		output.rate = defaults.output.rate;
 	if (!rate_supported(input.rate))

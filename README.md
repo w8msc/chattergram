@@ -38,6 +38,13 @@ other station), transmit pane below (empty at startup; Cmd/Ctrl+Return transmits
 170 bytes is split into several messages and queued), twelve macro buttons
 (F1-F12, right-click to edit) and the waterfall.
 
+Transmitting (Transmit, Ping, `<TX>`/`<PING>` macros and repeater mode) is
+locked until your call sign and grid square (4 or 6 characters, e.g. FN31
+or FN31pr) are set under Settings → Station & Log; the app asks for them
+on first start. They are saved with the other settings (on Linux in
+`~/.config/ChatterGram/ChatterGram.conf`, on macOS in
+`~/Library/Preferences/org.chattergram.ChatterGram.plist`).
+
 Macro tags: `<MYCALL>` `<CALL>` `<MYGRID>` `<MYGRID4>` `<TIME>` `<UTC>` `<DATE>` `<UDATE>` `<RXMSG>`
 insert text; `<CLEAR>` empties the transmit pane first, `<TX>` transmits it,
 `<PING>` sends a ping. Unknown tags are left as typed.

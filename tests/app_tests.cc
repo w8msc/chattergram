@@ -162,6 +162,30 @@ void test_ptt_settings() {
 	s.remove("ptt");
 }
 
+void test_station_required() {
+	Settings a;
+	CHECK(a.call_sign.isEmpty() && a.my_grid.isEmpty(), "station not blank by default");
+	CHECK(!a.station_complete() && a.station_missing().size() == 2, "blank station can transmit");
+	a.call_sign = "n0call";
+	a.sanitize();
+	CHECK(a.call_sign == "N0CALL" && a.station_missing() == QStringList{"grid square"}, "missing: %s",
+		qPrintable(a.station_missing().join(", ")));
+	a.my_grid = "FN";
+	a.sanitize();
+	CHECK(!a.station_complete(), "2 character grid accepted for transmitting");
+	a.my_grid = "fn31PR";
+	a.sanitize();
+	CHECK(a.station_complete() && a.my_grid == "FN31pr", "complete station locked: '%s'", qPrintable(a.my_grid));
+	a.save();
+	Settings b = Settings::load();
+	CHECK(b.call_sign == "N0CALL" && b.my_grid == "FN31pr" && b.station_complete(), "station not saved");
+	// The placeholder of earlier builds is not a call sign.
+	QSettings().setValue("callSign", "ANONYMOUS");
+	CHECK(Settings::load().call_sign.isEmpty(), "ANONYMOUS kept as call sign");
+	QSettings().remove("callSign");
+	QSettings().remove("adif/myGrid");
+}
+
 int main(int argc, char **argv) {
 	qputenv("QT_QPA_PLATFORM", "offscreen");
 	QApplication app(argc, argv);
@@ -176,6 +200,7 @@ int main(int argc, char **argv) {
 	test_settings_migration();
 	test_message_log();
 	test_ptt_settings();
+	test_station_required();
 
 	CHECK(call_sign_from_text("dl1abc") == "DL1ABC", "plain");
 	CHECK(call_sign_from_text("  DL1ABC: ") == "DL1ABC", "punctuation: '%s'", qPrintable(call_sign_from_text("  DL1ABC: ")));
@@ -201,6 +226,7 @@ int main(int argc, char **argv) {
 	{
 		QSettings s;
 		s.setValue("callSign", "N0CALL");
+		s.setValue("adif/myGrid", "FN31pr");
 		s.setValue("draftText", "left over from an old build");
 		s.setValue("qso/call", "OLD1CALL");
 		s.setValue("qso/date", "2020-01-01");
@@ -232,6 +258,24 @@ int main(int argc, char **argv) {
 		rx ? qPrintable(rx->toPlainText()) : "");
 	CHECK(!QSettings().contains("log") && !QSettings().contains("messages"), "saved history not removed");
 	CHECK(window.findChildren<QPushButton *>().size() >= kMacroCount + 4, "macro buttons missing");
+	{
+		QPushButton *send = button_starting_with(&window, "Transmit");
+		CHECK(send && send->isEnabled(), "Transmit locked with call sign and grid set");
+	}
+	{
+		// Without a grid square transmitting stays locked. The window is gone
+		// before the event loop runs, so its startup prompt never shows.
+		QSettings().remove("adif/myGrid");
+		MainWindow locked;
+		QPushButton *send = button_starting_with(&locked, "Transmit");
+		QPushButton *ping = button_starting_with(&locked, "Ping");
+		CHECK(send && !send->isEnabled() && ping && !ping->isEnabled(), "Transmit not locked without a grid square");
+		bool label = false;
+		for (auto *l : locked.findChildren<QLabel *>())
+			label |= l->text().startsWith("Transmit locked");
+		CHECK(label, "no locked notice in the station bar");
+		QSettings().setValue("adif/myGrid", "FN31pr");
+	}
 
 	if (tx && other) {
 		other->setText("DL1ABC");

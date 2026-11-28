@@ -12,6 +12,7 @@ Preferences: call sign, transmit, receive and repeater settings
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QLabel;
 class QLineEdit;
 class QSpinBox;
 
@@ -36,6 +37,7 @@ private:
 
 	Settings base;
 	QLineEdit *call_sign;
+	QLabel *station_hint;
 	QComboBox *out_device, *out_rate, *out_channel, *noise;
 	QComboBox *band_plan;
 	QComboBox *appearance;
