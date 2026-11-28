@@ -29,6 +29,11 @@ public:
 private:
 	void updateCarrierRange();
 
+	// Refills the port list for the chosen PTT method, keeping `keep` selected.
+	void fillPttPorts(const QString &keep);
+
+	QString pttPort() const;
+
 	Settings base;
 	QLineEdit *call_sign;
 	QComboBox *out_device, *out_rate, *out_channel, *noise;
@@ -37,6 +42,8 @@ private:
 	QSpinBox *carrier;
 	QCheckBox *ultrasonic, *fancy;
 	QComboBox *in_device, *in_rate, *in_channel;
+	QComboBox *ptt_method, *ptt_port;
+	QSpinBox *ptt_gpio, *ptt_lead, *ptt_tail;
 	QCheckBox *repeater;
 	QComboBox *repeater_delay, *repeater_debounce;
 	QCheckBox *adif_log_messages, *adif_log_sent;

@@ -87,6 +87,7 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	};
 	QVBoxLayout *station_page = page(tr("Station && Log"));
 	QVBoxLayout *audio_page = page(tr("Audio"));
+	QVBoxLayout *ptt_page = page(tr("PTT"));
 	QVBoxLayout *repeater_page = page(tr("Repeater"));
 	QVBoxLayout *appearance_page = page(tr("Appearance"));
 	{
@@ -157,6 +158,79 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	in_channel = channel_combo(s.input.channel, true, rx);
 	rx_form->addRow(tr("Channel:"), in_channel);
 	audio_page->addWidget(rx);
+
+	{
+		auto *box = new QGroupBox(tr("Push to Talk"), this);
+		auto *form = new QFormLayout(box);
+		ptt_method = new QComboBox(box);
+		ptt_method->addItem(tr("None (use the radio's VOX)"), static_cast<int>(PttMethod::None));
+		ptt_method->addItem(tr("Serial port, RTS line"), static_cast<int>(PttMethod::SerialRts));
+		ptt_method->addItem(tr("Serial port, DTR line"), static_cast<int>(PttMethod::SerialDtr));
+		ptt_method->addItem(tr("CM108 USB audio, HID GPIO"), static_cast<int>(PttMethod::Cm108));
+		ptt_method->setCurrentIndex(std::max(0, ptt_method->findData(static_cast<int>(s.ptt.method))));
+		ptt_method->setToolTip(tr("Digirig: serial RTS. AIOC: CM108 (default firmware) or serial DTR."));
+		form->addRow(tr("Method:"), ptt_method);
+		auto *port_row = new QHBoxLayout;
+		ptt_port = new QComboBox(box);
+		ptt_port->setEditable(true);
+		ptt_port->setInsertPolicy(QComboBox::NoInsert);
+		ptt_port->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+		ptt_port->setMinimumContentsLength(28);
+		port_row->addWidget(ptt_port, 1);
+		auto *rescan = new QPushButton(tr("Rescan"), box);
+		rescan->setAutoDefault(false);
+		port_row->addWidget(rescan);
+		form->addRow(tr("Port:"), port_row);
+		ptt_gpio = new QSpinBox(box);
+		ptt_gpio->setRange(kCm108MinGpio, kCm108MaxGpio);
+		ptt_gpio->setValue(s.ptt.gpio);
+		ptt_gpio->setToolTip(tr("GPIO pin wired to PTT. The AIOC and most CM108 interfaces use 3."));
+		form->addRow(tr("GPIO:"), ptt_gpio);
+		auto ms_spin = [box](int value, const QString &tip) {
+			auto *sp = new QSpinBox(box);
+			sp->setRange(0, kPttMaxDelayMs);
+			sp->setSingleStep(50);
+			sp->setSuffix(QObject::tr(" ms"));
+			sp->setValue(value);
+			sp->setToolTip(tip);
+			return sp;
+		};
+		ptt_lead = ms_spin(s.ptt.lead_ms, tr("Time between keying the radio and starting the audio, so the "
+			"transmitter (and a repeater, if you use one) is on the air before the signal begins."));
+		form->addRow(tr("Key-up delay:"), ptt_lead);
+		ptt_tail = ms_spin(s.ptt.tail_ms, tr("Time the radio stays keyed after the audio, so sound card "
+			"buffering doesn't cut off the end of the signal."));
+		form->addRow(tr("Tail:"), ptt_tail);
+		auto *note = new QLabel(tr("The port is opened when you press OK. Send a ping to test."), box);
+		note->setWordWrap(true);
+		note->setEnabled(false);
+		form->addRow(QString(), note);
+#ifndef Q_OS_MACOS
+		auto *linux_note = new QLabel(tr("Linux: serial ports need membership in the dialout group, CM108 "
+			"devices a udev rule (see README)."), box);
+		linux_note->setWordWrap(true);
+		linux_note->setEnabled(false);
+		form->addRow(QString(), linux_note);
+#endif
+		ptt_page->addWidget(box);
+		ptt_page->addStretch(1);
+		fillPttPorts(s.ptt.port);
+		auto update = [this] {
+			auto m = static_cast<PttMethod>(ptt_method->currentData().toInt());
+			ptt_port->setEnabled(m != PttMethod::None);
+			ptt_gpio->setEnabled(m == PttMethod::Cm108);
+			ptt_lead->setEnabled(m != PttMethod::None);
+			ptt_tail->setEnabled(m != PttMethod::None);
+		};
+		connect(ptt_method, &QComboBox::currentIndexChanged, this, [this, update] {
+			// Serial and HID ports aren't interchangeable, so start over
+			// from the new method's first port.
+			fillPttPorts(QString());
+			update();
+		});
+		connect(rescan, &QPushButton::clicked, this, [this] { fillPttPorts(pttPort()); });
+		update();
+	}
 
 	auto *rep = new QGroupBox(tr("Repeater"), this);
 	auto *rep_form = new QFormLayout(rep);
@@ -290,6 +364,34 @@ void SettingsDialog::updateCarrierRange() {
 	carrier->setValue(value);
 }
 
+void SettingsDialog::fillPttPorts(const QString &keep) {
+	auto method = static_cast<PttMethod>(ptt_method->currentData().toInt());
+	ptt_port->clear();
+	if (method == PttMethod::Cm108)
+		ptt_port->addItem(tr("First CM108 device found"), QString());
+	for (const PttPort &p : ptt_ports(method))
+		ptt_port->addItem(QString::fromStdString(p.name), QString::fromStdString(p.id));
+	if (method == PttMethod::None)
+		return;
+	int i = ptt_port->findData(keep);
+	if (i < 0 && !keep.isEmpty()) {
+		// Keep a remembered but currently unplugged port selectable.
+		ptt_port->addItem(tr("%1 (not connected)").arg(keep), keep);
+		i = ptt_port->count() - 1;
+	}
+	ptt_port->setCurrentIndex(std::max(0, i));
+}
+
+QString SettingsDialog::pttPort() const {
+	// The field is editable for ports that aren't listed, such as a
+	// symlink; typed text that matches no entry is taken as a path.
+	QString text = ptt_port->currentText().trimmed();
+	int i = ptt_port->currentIndex();
+	if (i >= 0 && ptt_port->itemText(i) == ptt_port->currentText())
+		return ptt_port->itemData(i).toString();
+	return text;
+}
+
 Settings SettingsDialog::settings() const {
 	Settings s = base;
 	s.call_sign = call_sign->text().toUpper();
@@ -303,6 +405,11 @@ Settings SettingsDialog::settings() const {
 	s.input.device = in_device->currentData().toString();
 	s.input.rate = in_rate->currentData().toInt();
 	s.input.channel = static_cast<Channel>(in_channel->currentData().toInt());
+	s.ptt.method = static_cast<PttMethod>(ptt_method->currentData().toInt());
+	s.ptt.port = s.ptt.method == PttMethod::None ? base.ptt.port : pttPort();
+	s.ptt.gpio = ptt_gpio->value();
+	s.ptt.lead_ms = ptt_lead->value();
+	s.ptt.tail_ms = ptt_tail->value();
 	s.repeater = repeater->isChecked();
 	s.repeater_delay = repeater_delay->currentData().toInt();
 	s.repeater_debounce = repeater_debounce->currentData().toInt();

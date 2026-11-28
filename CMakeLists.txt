@@ -75,8 +75,17 @@ elseif(UNIX)
 	target_link_libraries(chattergram_audio PUBLIC Threads::Threads ${CMAKE_DL_LIBS} m)
 endif()
 
+# Push-to-talk: serial RTS/DTR and CM108 HID GPIO. No Qt dependency.
+add_library(chattergram_ptt STATIC
+	ptt/ptt.cc
+	ptt/ptt.hh)
+target_include_directories(chattergram_ptt PUBLIC ptt)
+if(APPLE)
+	target_link_libraries(chattergram_ptt PUBLIC "-framework CoreFoundation" "-framework IOKit")
+endif()
+
 add_executable(chattergram-cli cli/main.cc)
-target_link_libraries(chattergram-cli PRIVATE chattergram_core chattergram_audio)
+target_link_libraries(chattergram-cli PRIVATE chattergram_core chattergram_audio chattergram_ptt)
 target_compile_definitions(chattergram-cli PRIVATE CHATTERGRAM_VERSION="${PROJECT_VERSION}")
 
 if(CHATTERGRAM_BUILD_TESTS)
@@ -90,6 +99,9 @@ if(CHATTERGRAM_BUILD_TESTS)
 	add_executable(band_plan_tests tests/band_plan_tests.cc)
 	target_link_libraries(band_plan_tests PRIVATE chattergram_core)
 	add_test(NAME band_plan_tests COMMAND band_plan_tests)
+	add_executable(ptt_tests tests/ptt_tests.cc)
+	target_link_libraries(ptt_tests PRIVATE chattergram_ptt)
+	add_test(NAME ptt_tests COMMAND ptt_tests)
 
 	# CLI smoke test: encode to a file, decode it back.
 	add_test(NAME cli_encode

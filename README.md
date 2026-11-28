@@ -81,6 +81,29 @@ QSOs, is appended as plain UTF-8 text with the time in UTC to
 Settings → Station & Log → Message Log (the name always ends in `.txt`);
 File → Show Message Log File opens its folder.
 
+### Push to talk (PTT)
+
+Settings → PTT keys the radio from the app instead of relying on its VOX:
+
+- **Serial port, RTS line**: Digirig and most USB serial PTT cables.
+- **Serial port, DTR line**: AIOC in serial mode.
+- **CM108 USB audio, HID GPIO**: AIOC (default firmware) and CM108/CM119
+  based interfaces; GPIO 3 unless yours is wired differently.
+
+The radio is keyed for the key-up delay (default 200 ms) before the audio
+and released after the tail (default 100 ms). PTT is also released when you
+stop a transmission, when the app quits, and if playback runs more than 5 s
+past its expected end. With PTT in use the leading noise can be shortened.
+Select the interface's sound card as both the input and output device.
+
+On Linux, serial ports need membership in the `dialout` group and CM108
+devices a udev rule, e.g. `/etc/udev/rules.d/99-chattergram-ptt.rules`:
+
+    SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0d8c", GROUP="audio", MODE="0660"
+    SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="7388", GROUP="audio", MODE="0660"
+
+then `sudo udevadm control --reload && sudo udevadm trigger` and replug.
+
 ## CLI
 
     build/chattergram-cli encode -c N0CALL -o hello.wav "hello world"
@@ -90,6 +113,8 @@ File → Show Message Log File opens its folder.
     build/chattergram-cli devices                                 # list audio devices
     build/chattergram-cli send -c N0CALL "hello over the air"     # play on speakers
     build/chattergram-cli send -c N0CALL -i note.txt              # message from a text file
+    build/chattergram-cli send -c N0CALL --ptt cm108 "keyed by the app"   # AIOC
+    build/chattergram-cli send -c N0CALL --ptt rts --ptt-port /dev/cu.usbserial-1 "hi"  # Digirig
     build/chattergram-cli listen --json                           # decode from mic until Ctrl-C
     build/chattergram-cli listen --adif log.adif --mycall N0CALL --freq 14.0705
 
@@ -110,6 +135,7 @@ untouched.
 
     core/   modem facade (encoder, decoder, events, spectrum) and WAV I/O
     audio/  audio device I/O on miniaudio (no Qt), real-time safe callbacks
+    ptt/    push to talk over serial RTS/DTR or CM108 HID GPIO (no Qt)
     app/    Qt Widgets app; modem_worker runs audio + DSP on its own thread,
             macros.cc expands macro tags, rx_view.cc is the receive pane
     cli/    chattergram-cli

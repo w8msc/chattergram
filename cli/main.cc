@@ -20,6 +20,7 @@ chattergram-cli: encode/decode WAV files, or send/listen on audio devices
 #include "adif.hh"
 #include "audio_engine.hh"
 #include "modem.hh"
+#include "ptt.hh"
 #include "wav.hh"
 
 using namespace chattergram;
@@ -40,6 +41,11 @@ const char *usage =
 	"      -n SYMBOLS   leading noise symbols: 0 1 3 6 11 22 (default: 6)\n"
 	"      -C CHANNEL   mono, left, right or analytic (default: mono)\n"
 	"      --fancy      append the call sign as a visual spectrogram header\n"
+	"      --ptt METHOD key the radio (send only): rts, dtr or cm108 (default: none, use VOX)\n"
+	"      --ptt-port PORT  serial port, or CM108 device from 'devices' (cm108 default: first found)\n"
+	"      --ptt-gpio N     CM108 GPIO pin, 1-8 (default: 3)\n"
+	"      --ptt-delay MS   key-up delay before the audio (default: 200)\n"
+	"      --ptt-tail MS    keep keyed after the audio (default: 100)\n"
 	"\n"
 	"  chattergram-cli decode [rx options] FILE\n"
 	"  chattergram-cli listen [rx options] [-d DEVICE] [-r RATE]\n"
@@ -57,6 +63,7 @@ const char *usage =
 	"\n"
 	"  chattergram-cli devices\n"
 	"      list audio input and output devices; pass a name to -d\n"
+	"      and PTT ports; pass one to --ptt-port\n"
 	"\n"
 	"decode exits 0 if at least one message or ping was received, 1 otherwise.\n"
 	"listen runs until interrupted.\n";
@@ -160,6 +167,9 @@ struct Options {
 	std::string out = "chattergram.wav", call = "ANONYMOUS", message;
 	bool have_message = false;
 	EncoderSettings settings;
+	PttMethod ptt = PttMethod::None;
+	std::string ptt_port;
+	int ptt_gpio = kCm108DefaultGpio, ptt_lead_ms = 200, ptt_tail_ms = 100;
 	// rx
 	std::string in;
 	bool verbose = false, json = false;
@@ -200,6 +210,19 @@ Options parse(int argc, char **argv, bool tx, bool takes_device) {
 			o.settings.noise_symbols = parse_int("-n", next), ++i;
 		} else if (tx && a == "--fancy") {
 			o.settings.fancy_header = true;
+		} else if (tx && takes_device && a == "--ptt" && next) {
+			if (!parse_ptt_method(argv[++i], o.ptt))
+				die(std::string("--ptt: expected none, rts, dtr or cm108, not ") + argv[i]);
+		} else if (tx && takes_device && a == "--ptt-port" && next) {
+			o.ptt_port = argv[++i];
+		} else if (tx && takes_device && a == "--ptt-gpio") {
+			o.ptt_gpio = parse_int("--ptt-gpio", next), ++i;
+			if (o.ptt_gpio < kCm108MinGpio || o.ptt_gpio > kCm108MaxGpio)
+				die("--ptt-gpio: must be between 1 and 8");
+		} else if (tx && takes_device && a == "--ptt-delay") {
+			o.ptt_lead_ms = parse_int("--ptt-delay", next), ++i;
+		} else if (tx && takes_device && a == "--ptt-tail") {
+			o.ptt_tail_ms = parse_int("--ptt-tail", next), ++i;
 		} else if (!tx && a == "-v") {
 			o.verbose = true;
 		} else if (!tx && a == "--json") {
@@ -254,6 +277,10 @@ Options parse(int argc, char **argv, bool tx, bool takes_device) {
 			die("message may not contain NUL bytes");
 		if (o.settings.noise_symbols < 0)
 			die("noise symbols must not be negative");
+		if (o.ptt_lead_ms < 0 || o.ptt_lead_ms > 2000 || o.ptt_tail_ms < 0 || o.ptt_tail_ms > 2000)
+			die("--ptt-delay and --ptt-tail must be between 0 and 2000 ms");
+		if (o.ptt == PttMethod::None && !o.ptt_port.empty())
+			die("--ptt-port needs --ptt rts, dtr or cm108");
 	}
 	return o;
 }
@@ -314,24 +341,53 @@ int cmd_encode(int argc, char **argv) {
 	return 0;
 }
 
+// Set by SIGINT/SIGTERM in send and listen.
+std::atomic<bool> interrupted{false};
+
 int cmd_send(int argc, char **argv) {
 	Options o = parse(argc, argv, true, true);
 	int rate = o.rate ? o.rate : 48000;
+	int ch = channel_count(o.channel);
 	std::vector<int16_t> samples = encode(rate, o.message, o.call, o.settings, o.channel);
 	if (samples.empty())
 		die("encoder failed");
-	double seconds = samples.size() / double(channel_count(o.channel) * rate);
+	bool use_ptt = o.ptt != PttMethod::None;
+	if (use_ptt)
+		add_ptt_padding(samples, rate, ch, o.ptt_lead_ms, o.ptt_tail_ms);
+	double seconds = samples.size() / double(ch * rate);
 	AudioEngine audio;
 	open_audio(audio);
+	Ptt ptt;
 	std::string err, note;
-	if (!audio.play(std::move(samples), o.device, rate, channel_count(o.channel), err, note))
+	if (use_ptt && !ptt.open(o.ptt, o.ptt_port, o.ptt_gpio, err))
+		die("PTT: " + err);
+	// Ctrl-C must not leave the radio keyed.
+	std::signal(SIGINT, [](int) { interrupted = true; });
+	std::signal(SIGTERM, [](int) { interrupted = true; });
+	if (use_ptt && !ptt.set(true, err))
+		die("PTT: " + err);
+	if (!audio.play(std::move(samples), o.device, rate, ch, err, note)) {
+		ptt.close();
 		die(err);
+	}
 	if (!note.empty())
 		std::cerr << "chattergram-cli: " << note << std::endl;
-	std::cerr << "sending " << seconds << " s at " << rate << " Hz via " << audio.backend() << std::endl;
-	while (!audio.playback_finished())
+	std::cerr << "sending " << seconds << " s at " << rate << " Hz via " << audio.backend();
+	if (use_ptt)
+		std::cerr << ", PTT " << ptt_method_name(o.ptt);
+	std::cerr << std::endl;
+	while (!audio.playback_finished() && !interrupted)
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
-	// Let the device play out what it has buffered.
+	if (use_ptt && !ptt.set(false, err))
+		std::cerr << "chattergram-cli: PTT: " << err << std::endl;
+	ptt.close();
+	if (interrupted) {
+		audio.stop_playback();
+		std::cerr << "interrupted" << std::endl;
+		return 130;
+	}
+	// Let the device play out what it has buffered (only the tail's silence
+	// once PTT is in use).
 	std::this_thread::sleep_for(std::chrono::milliseconds(250));
 	audio.stop_playback();
 	return 0;
@@ -360,8 +416,6 @@ int cmd_decode(int argc, char **argv) {
 	decoder->flush(o.channel, handler);
 	return received ? 0 : 1;
 }
-
-std::atomic<bool> interrupted{false};
 
 int cmd_listen(int argc, char **argv) {
 	Options o = parse(argc, argv, false, true);
@@ -431,6 +485,18 @@ int cmd_devices() {
 	for (const auto &d : audio.playback_devices())
 		std::cout << (d.is_default ? "  * " : "    ") << d.name << "\n";
 	std::cout << "\n(* = system default)\n";
+	for (PttMethod m : {PttMethod::SerialRts, PttMethod::Cm108}) {
+		std::cout << (m == PttMethod::Cm108 ? "\nPTT, CM108 devices (--ptt cm108):\n" : "\nPTT, serial ports (--ptt rts or dtr):\n");
+		auto ports = ptt_ports(m);
+		if (ports.empty())
+			std::cout << "    (none found)\n";
+		for (const auto &p : ports) {
+			std::cout << "    " << p.id;
+			if (p.name != p.id)
+				std::cout << "  " << p.name;
+			std::cout << "\n";
+		}
+	}
 	return 0;
 }
 

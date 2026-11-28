@@ -195,6 +195,7 @@ MainWindow::MainWindow(QWidget *parent)
 	connect(&worker_thread, &QThread::started, worker, &ModemWorker::start);
 	connect(this, &MainWindow::configureInput, worker, &ModemWorker::configureInput);
 	connect(this, &MainWindow::configureOutput, worker, &ModemWorker::configureOutput);
+	connect(this, &MainWindow::configurePtt, worker, &ModemWorker::configurePtt);
 	connect(this, &MainWindow::transmit, worker, &ModemWorker::transmit);
 	connect(this, &MainWindow::abortTransmission, worker, &ModemWorker::abortTransmission);
 	connect(this, &MainWindow::setSpectrumEnabled, worker, &ModemWorker::setSpectrumEnabled);
@@ -217,6 +218,7 @@ MainWindow::MainWindow(QWidget *parent)
 	worker_thread.start(QThread::HighPriority);
 
 	emit configureOutput(settings.output);
+	emit configurePtt(settings.ptt);
 	startAudio();
 
 	QSettings s;
@@ -605,6 +607,7 @@ void MainWindow::startAudio() {
 void MainWindow::applySettings(const Settings &next) {
 	bool input_changed = next.input != settings.input;
 	bool output_changed = next.output != settings.output;
+	bool ptt_changed = next.ptt != settings.ptt;
 	bool look_changed = next.appearance != settings.appearance;
 	QString band = settings.band;
 	settings = next;
@@ -618,6 +621,8 @@ void MainWindow::applySettings(const Settings &next) {
 		apply_appearance(settings.appearance);
 	if (output_changed)
 		emit configureOutput(settings.output);
+	if (ptt_changed)
+		emit configurePtt(settings.ptt);
 	if (input_changed)
 		startAudio();
 }

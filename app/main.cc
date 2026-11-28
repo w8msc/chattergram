@@ -32,6 +32,7 @@ int main(int argc, char **argv) {
 	qRegisterMetaType<chattergram::Event>();
 	qRegisterMetaType<chattergram::AudioSettings>();
 	qRegisterMetaType<chattergram::EncoderSettings>();
+	qRegisterMetaType<chattergram::PttSettings>();
 
 	chattergram::MainWindow window;
 	window.show();

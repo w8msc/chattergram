@@ -41,6 +41,8 @@ signals:
 
 	void configureOutput(const chattergram::AudioSettings &output);
 
+	void configurePtt(const chattergram::PttSettings &ptt);
+
 	void transmit(const QByteArray &message, const QString &call_sign, const chattergram::EncoderSettings &settings);
 
 	void abortTransmission();

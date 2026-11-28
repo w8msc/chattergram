@@ -18,6 +18,7 @@ DSP work or audio device handling ever blocks the event loop.
 
 #include "audio_engine.hh"
 #include "modem.hh"
+#include "ptt.hh"
 #include "settings.hh"
 
 namespace chattergram {
@@ -37,6 +38,10 @@ public slots:
 	void configureInput(const chattergram::AudioSettings &input);
 
 	void configureOutput(const chattergram::AudioSettings &output);
+
+	// Opens the PTT port now, so a wrong setting shows up before the first
+	// transmission.
+	void configurePtt(const chattergram::PttSettings &ptt);
 
 	// Empty message transmits a ping.
 	void transmit(const QByteArray &message, const QString &call_sign, const chattergram::EncoderSettings &settings);
@@ -69,11 +74,22 @@ private:
 
 	void openInput();
 
+	bool openPtt();
+
+	// Stops playback, releases PTT and starts the receive mute timer.
+	void endTransmission();
+
+	void releasePtt();
+
 	AudioEngine audio;
 	bool audio_ok = false;
 	std::unique_ptr<Decoder> decoder;
 	AudioSettings input;
 	AudioSettings output;
+	PttSettings ptt_settings;
+	Ptt ptt;
+	QElapsedTimer ptt_timer;
+	qint64 ptt_limit_ms = 0;
 	std::vector<int16_t> buffer;
 	QElapsedTimer mute_timer;
 	bool muted = false;
@@ -91,3 +107,4 @@ private:
 Q_DECLARE_METATYPE(chattergram::Event)
 Q_DECLARE_METATYPE(chattergram::AudioSettings)
 Q_DECLARE_METATYPE(chattergram::EncoderSettings)
+Q_DECLARE_METATYPE(chattergram::PttSettings)

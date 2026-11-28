@@ -17,6 +17,10 @@ constexpr int kMuteAfterTransmitMs = 1000;
 // How often the capture ring buffer is drained.
 constexpr int kPumpIntervalMs = 10;
 
+// PTT is force-released this long after the audio should have ended, in
+// case playback never reports that it finished.
+constexpr qint64 kPttGraceMs = 5000;
+
 }
 
 ModemWorker::ModemWorker(QObject *parent) : QObject(parent) {}
@@ -86,6 +90,41 @@ void ModemWorker::configureOutput(const AudioSettings &out) {
 	output = out;
 }
 
+void ModemWorker::configurePtt(const PttSettings &p) {
+	ptt_settings = p;
+	if (ptt.keyed())
+		endTransmission();
+	ptt.close();
+	if (p.method != PttMethod::None)
+		openPtt();
+}
+
+bool ModemWorker::openPtt() {
+	std::string err;
+	if (ptt.open(ptt_settings.method, ptt_settings.port.toStdString(), ptt_settings.gpio, err))
+		return true;
+	emit error(tr("PTT: %1").arg(QString::fromStdString(err)));
+	return false;
+}
+
+void ModemWorker::releasePtt() {
+	if (!ptt.keyed())
+		return;
+	std::string err;
+	if (!ptt.set(false, err)) {
+		// Closing a serial port drops RTS and DTR, which is the best we can do.
+		ptt.close();
+		emit error(tr("PTT: %1").arg(QString::fromStdString(err)));
+	}
+}
+
+void ModemWorker::endTransmission() {
+	audio.stop_playback();
+	releasePtt();
+	mute_timer.start();
+	emit transmitting(false);
+}
+
 void ModemWorker::transmit(const QByteArray &message, const QString &call_sign, const EncoderSettings &settings) {
 	// Every transmit() is answered with transmitting(false) eventually, even
 	// on failure, so the UI's queue never stalls.
@@ -100,8 +139,32 @@ void ModemWorker::transmit(const QByteArray &message, const QString &call_sign, 
 		emit transmitting(false);
 		return;
 	}
+	bool use_ptt = ptt_settings.method != PttMethod::None;
 	std::string err, note;
+	if (use_ptt) {
+		// Reopen if the interface was unplugged and plugged back in, or failed before.
+		if (!ptt.is_open() && !openPtt()) {
+			emit transmitting(false);
+			return;
+		}
+		int ch = channel_count(output.channel);
+		add_ptt_padding(samples, output.rate, ch, ptt_settings.lead_ms, ptt_settings.tail_ms);
+		ptt_limit_ms = qint64(samples.size() / ch) * 1000 / output.rate + kPttGraceMs;
+		if (!ptt.set(true, err)) {
+			// One retry with a fresh handle covers a replugged interface.
+			err.clear();
+			bool reopened = openPtt();  // reports its own failure
+			if (!reopened || !ptt.set(true, err)) {
+				if (reopened)
+					emit error(tr("PTT: %1").arg(QString::fromStdString(err)));
+				emit transmitting(false);
+				return;
+			}
+		}
+		ptt_timer.start();
+	}
 	if (!audio.play(std::move(samples), output.device.toStdString(), output.rate, channel_count(output.channel), err, note)) {
+		releasePtt();
 		emit error(QString::fromStdString(err));
 		emit transmitting(false);
 		return;
@@ -114,11 +177,11 @@ void ModemWorker::transmit(const QByteArray &message, const QString &call_sign, 
 }
 
 void ModemWorker::abortTransmission() {
-	if (!audio.playing())
+	if (!audio.playing()) {
+		releasePtt();
 		return;
-	audio.stop_playback();
-	mute_timer.start();
-	emit transmitting(false);
+	}
+	endTransmission();
 }
 
 void ModemWorker::setSpectrumEnabled(bool enabled, unsigned tint) {
@@ -130,14 +193,22 @@ void ModemWorker::shutdown() {
 	if (timer)
 		timer->stop();
 	audio.stop_playback();
+	ptt.close();
 	audio.stop_capture();
 }
 
 void ModemWorker::pump() {
 	if (audio.playing() && audio.playback_finished()) {
+		endTransmission();
+	} else if (ptt.keyed() && ptt_timer.elapsed() > ptt_limit_ms) {
+		bool was_playing = audio.playing();
 		audio.stop_playback();
-		mute_timer.start();
-		emit transmitting(false);
+		releasePtt();
+		emit error(tr("PTT released: transmission took longer than expected"));
+		if (was_playing) {
+			mute_timer.start();
+			emit transmitting(false);
+		}
 	}
 	if (muted && mute_timer.isValid() && mute_timer.elapsed() >= kMuteAfterTransmitMs) {
 		muted = false;

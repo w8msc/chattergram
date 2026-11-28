@@ -11,6 +11,7 @@ Persistent application settings
 
 #include "band_plans.hh"
 #include "modem.hh"
+#include "ptt.hh"
 
 class QSettings;
 
@@ -30,6 +31,25 @@ struct AudioSettings {
 	}
 };
 
+// How the app keys the radio. With None the radio's VOX has to do it.
+struct PttSettings {
+	PttMethod method = PttMethod::None;
+	QString port;               // serial port or HID device id; empty CM108 = first found
+	int gpio = kCm108DefaultGpio;
+	int lead_ms = 200;          // keyed before the audio starts
+	int tail_ms = 100;          // keyed after the audio ends
+
+	bool operator==(const PttSettings &o) const {
+		return method == o.method && port == o.port && gpio == o.gpio && lead_ms == o.lead_ms && tail_ms == o.tail_ms;
+	}
+
+	bool operator!=(const PttSettings &o) const {
+		return !(*this == o);
+	}
+};
+
+constexpr int kPttMaxDelayMs = 2000;
+
 enum class Appearance { System, Light, Dark };
 
 struct Settings {
@@ -42,6 +62,8 @@ struct Settings {
 	bool ultrasonic = false;
 	int noise_symbols = 6;
 	bool fancy_header = false;
+
+	PttSettings ptt;
 
 	bool repeater = false;
 	int repeater_delay = 1;     // seconds

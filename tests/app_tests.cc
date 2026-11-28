@@ -141,6 +141,27 @@ QPushButton *button_starting_with(QWidget *root, const QString &prefix) {
 
 }
 
+void test_ptt_settings() {
+	Settings a;
+	CHECK(a.ptt.method == PttMethod::None, "PTT not off by default");
+	a.ptt.method = PttMethod::SerialDtr;
+	a.ptt.port = " /dev/ttyACM0 ";
+	a.ptt.gpio = 12;
+	a.ptt.lead_ms = 250;
+	a.ptt.tail_ms = 99999;
+	a.sanitize();
+	CHECK(a.ptt.port == "/dev/ttyACM0" && a.ptt.gpio == kCm108MaxGpio && a.ptt.tail_ms == kPttMaxDelayMs,
+		"PTT sanitize: '%s' %d %d", qPrintable(a.ptt.port), a.ptt.gpio, a.ptt.tail_ms);
+	a.save();
+	Settings b = Settings::load();
+	CHECK(b.ptt == a.ptt, "PTT settings round trip: %d '%s' %d %d %d", static_cast<int>(b.ptt.method),
+		qPrintable(b.ptt.port), b.ptt.gpio, b.ptt.lead_ms, b.ptt.tail_ms);
+	QSettings s;
+	s.setValue("ptt/method", "bogus");
+	CHECK(Settings::load().ptt.method == PttMethod::None, "unknown PTT method not ignored");
+	s.remove("ptt");
+}
+
 int main(int argc, char **argv) {
 	qputenv("QT_QPA_PLATFORM", "offscreen");
 	QApplication app(argc, argv);
@@ -149,10 +170,12 @@ int main(int argc, char **argv) {
 	qRegisterMetaType<Event>();
 	qRegisterMetaType<AudioSettings>();
 	qRegisterMetaType<EncoderSettings>();
+	qRegisterMetaType<PttSettings>();
 
 	test_macros();
 	test_settings_migration();
 	test_message_log();
+	test_ptt_settings();
 
 	CHECK(call_sign_from_text("dl1abc") == "DL1ABC", "plain");
 	CHECK(call_sign_from_text("  DL1ABC: ") == "DL1ABC", "punctuation: '%s'", qPrintable(call_sign_from_text("  DL1ABC: ")));

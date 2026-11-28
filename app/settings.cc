@@ -78,6 +78,10 @@ void Settings::sanitize() {
 		band.clear();
 	if (radio_freq_mhz < 0 || radio_freq_mhz > 300000)
 		radio_freq_mhz = 0;
+	ptt.port = ptt.port.trimmed();
+	ptt.gpio = std::clamp(ptt.gpio, kCm108MinGpio, kCm108MaxGpio);
+	ptt.lead_ms = std::clamp(ptt.lead_ms, 0, kPttMaxDelayMs);
+	ptt.tail_ms = std::clamp(ptt.tail_ms, 0, kPttMaxDelayMs);
 	repeater_delay = std::clamp(repeater_delay, 0, 60);
 	repeater_debounce = std::clamp(repeater_debounce, 0, 3600);
 	message_log_path = message_log_path.trimmed();
@@ -95,6 +99,15 @@ Settings Settings::load() {
 	r.ultrasonic = s.value("ultrasonic", std::abs(r.carrier_frequency) > 3000).toBool();
 	r.noise_symbols = s.value("noiseSymbols", r.noise_symbols).toInt();
 	r.fancy_header = s.value("fancyHeader", r.fancy_header).toBool();
+	s.beginGroup("ptt");
+	PttMethod method = PttMethod::None;
+	if (parse_ptt_method(s.value("method", "none").toString().toStdString(), method))
+		r.ptt.method = method;
+	r.ptt.port = s.value("port", r.ptt.port).toString();
+	r.ptt.gpio = s.value("gpio", r.ptt.gpio).toInt();
+	r.ptt.lead_ms = s.value("leadMs", r.ptt.lead_ms).toInt();
+	r.ptt.tail_ms = s.value("tailMs", r.ptt.tail_ms).toInt();
+	s.endGroup();
 	r.repeater = s.value("repeaterMode", r.repeater).toBool();
 	r.repeater_delay = s.value("repeaterDelay", r.repeater_delay).toInt();
 	r.repeater_debounce = s.value("repeaterDebounce", r.repeater_debounce).toInt();
@@ -128,6 +141,13 @@ void Settings::save() const {
 	s.setValue("ultrasonic", ultrasonic);
 	s.setValue("noiseSymbols", noise_symbols);
 	s.setValue("fancyHeader", fancy_header);
+	s.beginGroup("ptt");
+	s.setValue("method", ptt_method_name(ptt.method));
+	s.setValue("port", ptt.port);
+	s.setValue("gpio", ptt.gpio);
+	s.setValue("leadMs", ptt.lead_ms);
+	s.setValue("tailMs", ptt.tail_ms);
+	s.endGroup();
 	s.setValue("repeaterMode", repeater);
 	s.setValue("repeaterDelay", repeater_delay);
 	s.setValue("repeaterDebounce", repeater_debounce);
