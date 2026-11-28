@@ -81,7 +81,7 @@ to use on phones.
 
 ## App
 
-Receive pane on top (empty at startup, holds this session only; sent text in red; click a call sign to make it the
+The Messages pane on top (empty at startup, holds this session only; sent text in red; click a call sign to make it the
 other station), transmit pane below (empty at startup; Cmd/Ctrl+Return transmits; text over
 170 bytes is split into several messages and queued), twelve macro buttons
 (F1-F12, right-click to edit) and the waterfall.
@@ -199,7 +199,7 @@ untouched.
     audio/  audio device I/O on miniaudio (no Qt), real-time safe callbacks
     ptt/    push to talk over serial RTS/DTR or CM108 HID GPIO (no Qt)
     app/    Qt Widgets app; modem_worker runs audio + DSP on its own thread,
-            macros.cc expands macro tags, rx_view.cc is the receive pane
+            macros.cc expands macro tags, rx_view.cc is the Messages pane
     cli/    chattergram-cli
     tools/  make_icon.py draws app/icons/chattergram.png
     tests/  round trip tests over simulated channels (noise, frequency offset,

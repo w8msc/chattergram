@@ -14,8 +14,25 @@ if(_version_failed OR NOT _version MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
 endif()
 project(chattergram VERSION ${_version} LANGUAGES C CXX)
 
-# Configure again when a commit, checkout or pull changes the version, or
-# when staging changes the "-dev" state.
+# The compiled-in version string lives in a generated header that is
+# refreshed on every build, so a build with uncommitted changes always shows
+# its "-dev" version (the header is only rewritten when it changes).
+set(CHATTERGRAM_VERSION_HEADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(_version_cmd "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+	"-DOUT=${CHATTERGRAM_VERSION_HEADER_DIR}/chattergram_version.h"
+	-P "${CMAKE_CURRENT_SOURCE_DIR}/tools/write_version.cmake")
+execute_process(COMMAND ${_version_cmd})
+add_custom_target(chattergram_version ALL COMMAND ${_version_cmd}
+	BYPRODUCTS "${CHATTERGRAM_VERSION_HEADER_DIR}/chattergram_version.h" VERBATIM)
+
+# Gives a target the generated chattergram_version.h (CHATTERGRAM_VERSION).
+function(chattergram_use_version target)
+	target_include_directories(${target} PRIVATE "${CHATTERGRAM_VERSION_HEADER_DIR}")
+	add_dependencies(${target} chattergram_version)
+endfunction()
+
+# Configure again when a commit, checkout or pull changes the numeric
+# version (project(), the macOS bundle and Qt-for-Android use it).
 execute_process(COMMAND git rev-parse --git-path logs/HEAD
 	WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" OUTPUT_VARIABLE _git_log
 	OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE _not_git)
@@ -125,7 +142,7 @@ endif()
 if(NOT ANDROID)
 	add_executable(chattergram-cli cli/main.cc)
 	target_link_libraries(chattergram-cli PRIVATE chattergram_core chattergram_audio chattergram_ptt)
-	target_compile_definitions(chattergram-cli PRIVATE CHATTERGRAM_VERSION="${CHATTERGRAM_VERSION_STRING}")
+	chattergram_use_version(chattergram-cli)
 	install(TARGETS chattergram-cli RUNTIME DESTINATION bin)
 endif()
 

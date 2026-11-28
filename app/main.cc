@@ -6,6 +6,7 @@ ChatterGram desktop entry point
 #include <QIcon>
 #include <QSettings>
 
+#include "chattergram_version.h"
 #include "main_window.hh"
 #include "settings.hh"
 

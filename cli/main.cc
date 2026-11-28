@@ -17,6 +17,7 @@ chattergram-cli: encode/decode WAV files, or send/listen on audio devices
 #include <string>
 #include <thread>
 
+#include "chattergram_version.h"
 #include "adif.hh"
 #include "audio_engine.hh"
 #include "modem.hh"

@@ -112,7 +112,7 @@ private:
 
 	void openSettings();
 
-	void clearReceivePane();
+	void clearMessages();
 
 	void about();
 

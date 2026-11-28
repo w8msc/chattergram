@@ -26,7 +26,7 @@ qt_add_executable(chattergram WIN32 MACOSX_BUNDLE
 	spectrum_view.hh)
 
 target_link_libraries(chattergram PRIVATE chattergram_core chattergram_audio chattergram_ptt Qt6::Widgets)
-target_compile_definitions(chattergram PRIVATE CHATTERGRAM_VERSION="${CHATTERGRAM_VERSION_STRING}")
+chattergram_use_version(chattergram)
 
 set(_icon_png "${CMAKE_CURRENT_SOURCE_DIR}/icons/chattergram.png") # tools/make_icon.py
 # Embed the icon as :/chattergram.png for the window icon.
@@ -105,6 +105,6 @@ if(CHATTERGRAM_BUILD_TESTS)
 	qt_add_executable(app_tests ../tests/app_tests.cc ${_app_sources})
 	target_include_directories(app_tests PRIVATE .)
 	target_link_libraries(app_tests PRIVATE chattergram_core chattergram_audio chattergram_ptt Qt6::Widgets)
-	target_compile_definitions(app_tests PRIVATE CHATTERGRAM_VERSION="${CHATTERGRAM_VERSION_STRING}")
+	chattergram_use_version(app_tests)
 	add_test(NAME app_tests COMMAND app_tests)
 endif()

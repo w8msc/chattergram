@@ -4,6 +4,8 @@ Main window: receive pane, transmit pane, macro buttons and waterfall
 
 #include "main_window.hh"
 
+#include "chattergram_version.h"
+
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
@@ -143,7 +145,7 @@ MainWindow::MainWindow(QWidget *parent)
 
 	splitter = new QSplitter(Qt::Vertical, central);
 	splitter->setChildrenCollapsible(false);
-	// Messages pane: label, the conversation, and Clear Received under it.
+	// Messages pane: label, the conversation, and Clear Messages under it.
 	auto *rx_pane = new QWidget(splitter);
 	auto *rx_layout = new QVBoxLayout(rx_pane);
 	rx_layout->setContentsMargins(0, 0, 0, 0);
@@ -153,11 +155,11 @@ MainWindow::MainWindow(QWidget *parent)
 	rx_layout->addWidget(rx, 1);
 	auto *clear_row = new QHBoxLayout;
 	clear_row->addStretch(1);
-	auto *clear_rx = new QPushButton(tr("Clear Received"), rx_pane);
+	auto *clear_rx = new QPushButton(tr("Clear Messages"), rx_pane);
 	clear_rx->setAutoDefault(false);
 	clear_rx->setFocusPolicy(Qt::NoFocus);
-	clear_rx->setToolTip(tr("Clear the messages above (the log files are kept)"));
-	connect(clear_rx, &QPushButton::clicked, this, &MainWindow::clearReceivePane);
+	clear_rx->setToolTip(tr("Clear the sent and received messages above (the log files are kept)"));
+	connect(clear_rx, &QPushButton::clicked, this, &MainWindow::clearMessages);
 	clear_row->addWidget(clear_rx);
 	rx_layout->addLayout(clear_row);
 	connect(rx, &RxView::callClicked, this, &MainWindow::setOtherStation);
@@ -405,7 +407,7 @@ void MainWindow::createMenus() {
 		QSettings().setValue("window/waterfall", on);
 	});
 	view->addSeparator();
-	view->addAction(tr("Clear &Receive Pane…"), this, &MainWindow::clearReceivePane);
+	view->addAction(tr("Clear &Messages…"), this, &MainWindow::clearMessages);
 
 	QMenu *help = menuBar()->addMenu(tr("&Help"));
 	QAction *about_action = help->addAction(tr("&About ChatterGram"), this, &MainWindow::about);
@@ -829,7 +831,7 @@ QWidget *MainWindow::createQsoBar(QWidget *parent) {
 	other_call->setPlaceholderText(tr("click a call sign"));
 	other_call->setClearButtonEnabled(true);
 	add(other_call, 0, kCall, call_width, tr("The other station. Used for <CALL> in macros. Filled in by the first "
-		"station you hear, or by clicking a call sign in the receive pane."));
+		"station you hear, or by clicking a call sign in the Messages pane."));
 	force_upper_case(other_call);
 	auto utc_now = [] { return QDateTime::currentDateTimeUtc(); };
 	label(tr("Date"), 0, kDateLabel);
@@ -1025,15 +1027,15 @@ void MainWindow::openSettings() {
 	});
 }
 
-void MainWindow::clearReceivePane() {
+void MainWindow::clearMessages() {
 	if (entries.isEmpty())
 		return;
 	QSettings s;
 	if (s.value("confirmClearReceive", true).toBool()) {
-		QMessageBox box(QMessageBox::Question, tr("Clear Receive Pane"),
-			tr("Delete all received and sent messages from the receive pane?"),
+		QMessageBox box(QMessageBox::Question, tr("Clear Messages"),
+			tr("Delete all sent and received messages from the Messages pane?"),
 			QMessageBox::Yes | QMessageBox::Cancel, this);
-		box.setInformativeText(tr("This cannot be undone. Your ADIF log file is not affected."));
+		box.setInformativeText(tr("This cannot be undone. Your ADIF log and message log files are not affected."));
 		box.setDefaultButton(QMessageBox::Yes);
 		auto *dont_ask = new QCheckBox(tr("Don't ask again"), &box);
 		box.setCheckBox(dont_ask);
