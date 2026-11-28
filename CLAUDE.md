@@ -1,0 +1,89 @@
+# ChatterGram: notes for Claude Code
+
+Text messages over audio for **amateur radio (ham) only**, over-the-air
+compatible with Rattlegram. The README explains features, building and
+layout; this file holds the conventions to follow on every machine.
+
+## Layout in one breath
+
+- `core/` C++ modem facade (Rattlegram DSP in `dsp/`, copied verbatim), WAV,
+  ADIF writer, ham band plans. No Qt.
+- `audio/` miniaudio device I/O, `ptt/` serial RTS/DTR and CM108 PTT. No Qt.
+- `app/` Qt Widgets desktop app (Linux, macOS), `cli/` `chattergram-cli`.
+- `mobile/` Flutter (Dart) Android app. `mobile/native/` is a C interface
+  (`chattergram_ffi`) over the same `core/` and `audio/`, used through
+  `dart:ffi`. Shared logic (band plans, ADIF records, payload splitting) comes
+  from C++ so the desktop and phone can't disagree: add it to `core/` and
+  expose it there rather than re-implementing it in Dart.
+- `chattergram-fcc-review.md`: the FCC rule review behind the decisions below.
+
+## Build and test
+
+    cmake -S . -B build && cmake --build build -j
+    QT_QPA_PLATFORM=offscreen ctest --test-dir build      # desktop, CLI, core
+    cmake -S mobile/native -B build-ffi && cmake --build build-ffi -j   # for Dart FFI tests
+    (cd mobile && flutter analyze && flutter test)
+    tools/build-android.sh [install]                       # APK; install = USB phone
+
+All tests must pass and `flutter analyze` must be clean before handing over
+a change. Format Dart with `dart format lib test`. Flutter 3.50 moved Material
+widgets: import `package:material_ui/material_ui.dart`, not
+`package:flutter/material.dart`.
+
+The desktop app must keep building with **Qt 6.4** (Debian 12 / Ubuntu 24.04
+packages): guard newer APIs with `QT_VERSION_CHECK`.
+
+## Conventions
+
+- **Version: never edit it by hand.** `tools/version.sh` derives it from git
+  (patch = commit count + offset; uncommitted changes build as the next
+  number with `-dev`). CMake and `tools/build-android.sh` both use it; the
+  `version:` in `mobile/pubspec.yaml` is a placeholder. Change MAJOR/MINOR in
+  `tools/version.sh` only when asked. App stores need a numeric version: use
+  `tools/version.sh --number` for iOS `CFBundleShortVersionString`.
+- **Rebuild and reinstall after app changes**, so the person testing runs the
+  current build (see "Per machine" below), and say which version is installed.
+- **Commit and push only when asked.** Pull before starting work
+  (`git pull --rebase`) and push when done: other machines work on this repo.
+- **Keep desktop and Android in step.** Station rules, macros (tags and
+  defaults), call sign handling and QSO logging behave the same in both.
+
+## Product rules (from the FCC review; don't undo without being asked)
+
+- Ham only. FRS, GMRS and repeater mode (retransmitting others' messages)
+  were removed on purpose; don't reintroduce them.
+- No anonymous transmissions: transmitting is locked until the call sign and
+  a grid square of at least 4 characters are set; `chattergram-cli encode`
+  and `send` require `-c CALL`. "ANONYMOUS" is not accepted as a call sign.
+- Call signs are always upper case as they are typed (desktop
+  `force_upper_case`, Dart `callSignFormatters`).
+- Only the US (ARRL) band plan is offered; every preset must lie inside a US
+  amateur allocation (checked by `band_plan_tests`). IARU Region 1 is shown
+  greyed out "(coming later)".
+- Open items, deferred by the owner: a notification that spoken (verbal)
+  identification is required; band plans for other regions.
+
+## Working from several machines
+
+- One agent per checkout. For parallel work on one machine use separate git
+  worktrees.
+- Split work by area to avoid conflicts (e.g. the Mac does the iOS port on a
+  branch such as `ios`; Linux does desktop and Android) and merge into `main`
+  when it works.
+- Machine-specific paths and devices belong in that machine's own Claude
+  memory, not here.
+
+## Per machine
+
+- **Linux:** the desktop app is installed for the menu with
+  `cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/.local` and
+  `cmake --install build` (a leftover root-owned `build/install_manifest.txt`
+  makes that end with a harmless error). The Android phone is installed with
+  `tools/build-android.sh install`.
+- **macOS:** the desktop app builds as `build/app/ChatterGram.app` (Homebrew
+  Qt: `-DCMAKE_PREFIX_PATH=$(brew --prefix qt)`). An iOS port of `mobile/` is
+  not done yet; it needs `flutter create --platforms ios .` in `mobile/`, the
+  C++ linked into the app (Flutter native assets or an Xcode build phase,
+  loaded with `DynamicLibrary.process()` instead of opening
+  `libchattergram_ffi.so`), an AVAudioSession for play-and-record in
+  measurement mode (no voice processing), and `NSMicrophoneUsageDescription`.

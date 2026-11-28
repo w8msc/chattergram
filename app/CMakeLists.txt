@@ -26,7 +26,7 @@ qt_add_executable(chattergram WIN32 MACOSX_BUNDLE
 	spectrum_view.hh)
 
 target_link_libraries(chattergram PRIVATE chattergram_core chattergram_audio chattergram_ptt Qt6::Widgets)
-target_compile_definitions(chattergram PRIVATE CHATTERGRAM_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(chattergram PRIVATE CHATTERGRAM_VERSION="${CHATTERGRAM_VERSION_STRING}")
 
 set(_icon_png "${CMAKE_CURRENT_SOURCE_DIR}/icons/chattergram.png") # tools/make_icon.py
 # Embed the icon as :/chattergram.png for the window icon.
@@ -69,15 +69,15 @@ endif()
 
 if(ANDROID)
 	# The APK is built by androiddeployqt; app/android holds the manifest
-	# (microphone permission) and launcher icons. versionCode must grow with
-	# every release: 0.1.1 -> 101.
+	# (microphone permission) and launcher icons. versionCode as in
+	# tools/version.sh --code: 0.1.18 -> 10018.
 	math(EXPR _version_code
-		"${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
+		"${PROJECT_VERSION_MAJOR} * 1000000 + ${PROJECT_VERSION_MINOR} * 10000 + ${PROJECT_VERSION_PATCH}")
 	set_target_properties(chattergram PROPERTIES
 		QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
 		QT_ANDROID_PACKAGE_NAME org.chattergram.ChatterGram
 		QT_ANDROID_APP_NAME ChatterGram
-		QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
+		QT_ANDROID_VERSION_NAME "${CHATTERGRAM_VERSION_STRING}"
 		QT_ANDROID_VERSION_CODE ${_version_code}
 		QT_ANDROID_MIN_SDK_VERSION 28
 		QT_ANDROID_TARGET_SDK_VERSION 34)
@@ -105,6 +105,6 @@ if(CHATTERGRAM_BUILD_TESTS)
 	qt_add_executable(app_tests ../tests/app_tests.cc ${_app_sources})
 	target_include_directories(app_tests PRIVATE .)
 	target_link_libraries(app_tests PRIVATE chattergram_core chattergram_audio chattergram_ptt Qt6::Widgets)
-	target_compile_definitions(app_tests PRIVATE CHATTERGRAM_VERSION="${PROJECT_VERSION}")
+	target_compile_definitions(app_tests PRIVATE CHATTERGRAM_VERSION="${CHATTERGRAM_VERSION_STRING}")
 	add_test(NAME app_tests COMMAND app_tests)
 endif()

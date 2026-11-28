@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds the ChatterGram Android app (Flutter, mobile/) and, with "install",
 # puts it on the phone connected over USB (USB debugging on). The version
-# comes from CMakeLists.txt, like the desktop app's. See README, "Android".
+# comes from git through tools/version.sh, like the desktop app's. See
+# README, "Android".
 #
 #   tools/build-android.sh            # build build-android/ChatterGram-<version>.apk
 #   tools/build-android.sh install    # build and install with adb
@@ -9,9 +10,10 @@ set -e
 cd "$(dirname "$0")/.."
 export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk}
 
-version=$(sed -n 's/^project(chattergram VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-# versionCode must grow with every release: 0.1.1 -> 101.
-code=$(echo "$version" | awk -F. '{ print $1 * 10000 + $2 * 100 + $3 }')
+# e.g. 0.1.18 (or 0.1.19-dev with uncommitted changes) and versionCode 10018,
+# which grows with every commit.
+version=$(tools/version.sh)
+code=$(tools/version.sh --code)
 
 (cd mobile && flutter build apk --release --target-platform android-arm64 \
 	--build-name "$version" --build-number "$code" --dart-define=CHATTERGRAM_VERSION="$version")

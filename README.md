@@ -33,6 +33,11 @@ your home folder (`~/.local/bin` must be on your `PATH`):
 
 or system wide with the default prefix and `sudo cmake --install build`.
 
+The version is derived from git by `tools/version.sh`, so it is never edited
+by hand: MAJOR.MINOR is set in that script and the patch number grows with
+every commit (0.1.18, 0.1.19, ...). A build with uncommitted changes is
+marked as the next version with `-dev`, e.g. `0.1.19-dev`.
+
 Pass `-DCHATTERGRAM_BUILD_APP=OFF` to build only the core and CLI (no Qt).
 
 On x86-64 the core is built with `-march=x86-64-v2` (SSE4.1) by default;
@@ -57,8 +62,8 @@ NDK (Gradle fetches the version it needs) and JDK 17:
     tools/build-android.sh install    # and install on a USB-connected phone
     (cd mobile && flutter test)       # Dart tests
 
-The version comes from `CMakeLists.txt` like the desktop app's (0.1.2 is
-versionCode 102). The APK is signed with the Android debug key and is 64-bit
+The version comes from git like the desktop app's (`tools/version.sh`;
+0.1.18 is versionCode 10018). The APK is signed with the Android debug key and is 64-bit
 ARM only. On Android the microphone is opened unprocessed (no noise
 suppression or AGC, which damage the signal). For ham, the bar under the
 waterfall has the band and frequency (the desktop's band plan presets, or

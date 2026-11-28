@@ -2,7 +2,36 @@ cmake_minimum_required(VERSION 3.20)
 
 # ChatterGram: desktop COFDM text messenger, over-the-air compatible with
 # Rattlegram, whose DSP core it shares.
-project(chattergram VERSION 0.1.17 LANGUAGES C CXX)
+# The version comes from git (tools/version.sh): never edit it here.
+# CHATTERGRAM_VERSION_STRING may carry "-dev" for uncommitted changes.
+execute_process(COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tools/version.sh" --number
+	OUTPUT_VARIABLE _version OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _version_failed)
+execute_process(COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tools/version.sh"
+	OUTPUT_VARIABLE CHATTERGRAM_VERSION_STRING OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(_version_failed OR NOT _version MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+	set(_version 0.1.0)
+	set(CHATTERGRAM_VERSION_STRING 0.1.0)
+endif()
+project(chattergram VERSION ${_version} LANGUAGES C CXX)
+
+# Configure again when a commit, checkout or pull changes the version, or
+# when staging changes the "-dev" state.
+execute_process(COMMAND git rev-parse --git-path logs/HEAD
+	WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" OUTPUT_VARIABLE _git_log
+	OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE _not_git)
+if(NOT _not_git)
+	execute_process(COMMAND git rev-parse --git-path index
+		WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" OUTPUT_VARIABLE _git_index
+		OUTPUT_STRIP_TRAILING_WHITESPACE)
+	foreach(_f IN ITEMS "${_git_log}" "${_git_index}")
+		if(NOT IS_ABSOLUTE "${_f}")
+			set(_f "${CMAKE_CURRENT_SOURCE_DIR}/${_f}")
+		endif()
+		if(EXISTS "${_f}")
+			set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_f}")
+		endif()
+	endforeach()
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -96,7 +125,7 @@ endif()
 if(NOT ANDROID)
 	add_executable(chattergram-cli cli/main.cc)
 	target_link_libraries(chattergram-cli PRIVATE chattergram_core chattergram_audio chattergram_ptt)
-	target_compile_definitions(chattergram-cli PRIVATE CHATTERGRAM_VERSION="${PROJECT_VERSION}")
+	target_compile_definitions(chattergram-cli PRIVATE CHATTERGRAM_VERSION="${CHATTERGRAM_VERSION_STRING}")
 	install(TARGETS chattergram-cli RUNTIME DESTINATION bin)
 endif()
 
