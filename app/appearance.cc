@@ -61,17 +61,17 @@ void apply_appearance(Appearance appearance) {
 		o.saved = true;
 	}
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
 	Qt::ColorScheme want = Qt::ColorScheme::Unknown;
 	if (appearance == Appearance::Light)
 		want = Qt::ColorScheme::Light;
 	else if (appearance == Appearance::Dark)
 		want = Qt::ColorScheme::Dark;
-
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
 	QGuiApplication::styleHints()->setColorScheme(want);
 	bool honoured = want == Qt::ColorScheme::Unknown || QGuiApplication::styleHints()->colorScheme() == want;
 #else
-	bool honoured = want == Qt::ColorScheme::Unknown;
+	// Before Qt 6.8 an application cannot ask for a colour scheme.
+	bool honoured = appearance != Appearance::Light && appearance != Appearance::Dark;
 #endif
 
 	// The native macOS platform always honours the request (possibly a
@@ -89,7 +89,7 @@ void apply_appearance(Appearance appearance) {
 	}
 	o.fallback = true;
 	QApplication::setStyle(QStyleFactory::create("Fusion"));
-	QApplication::setPalette(want == Qt::ColorScheme::Dark ? fusion_dark() : QApplication::style()->standardPalette());
+	QApplication::setPalette(appearance == Appearance::Dark ? fusion_dark() : QApplication::style()->standardPalette());
 }
 
 }

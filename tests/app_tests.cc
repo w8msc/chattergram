@@ -50,7 +50,7 @@ void test_macros() {
 	ctx.my_grid = "FN31pr";
 	ctx.their_call = "DL1ABC";
 	ctx.last_message = "hello";
-	ctx.now = QDateTime(QDate(2026, 11, 27), QTime(9, 5), QTimeZone::UTC);
+	ctx.now = QDateTime(QDate(2026, 11, 27), QTime(9, 5), QTimeZone::utc());
 
 	MacroResult r = expand_macro("<CALL> de <MYCALL> at <UTC> on <UDATE>: <rxmsg>", ctx);
 	CHECK(r.text == "DL1ABC de N0CALL at 09:05Z on 2026-11-27: hello", "got '%s'", qPrintable(r.text));
@@ -95,7 +95,7 @@ void test_settings_migration() {
 
 void test_message_log() {
 	LogEntry e;
-	e.time = QDateTime(QDate(2026, 11, 27), QTime(21, 30, 5), QTimeZone::UTC);
+	e.time = QDateTime(QDate(2026, 11, 27), QTime(21, 30, 5), QTimeZone::utc());
 	e.kind = LogEntry::Kind::Received;
 	e.call = "DL1ABC";
 	e.info = "Received";

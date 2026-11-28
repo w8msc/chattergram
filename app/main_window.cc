@@ -20,7 +20,9 @@ Main window: receive pane, transmit pane, macro buttons and waterfall
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
 #include <QPermissions>
+#endif
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpressionValidator>
@@ -587,8 +589,10 @@ void MainWindow::updateTxIndicator() {
 }
 
 void MainWindow::startAudio() {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
 	// On macOS this shows the system prompt the first time; elsewhere it is
-	// granted immediately.
+	// granted immediately. Before Qt 6.5 there is no permission API; macOS
+	// then prompts when the input device is first opened.
 	QMicrophonePermission mic;
 	switch (qApp->checkPermission(mic)) {
 		case Qt::PermissionStatus::Undetermined:
@@ -601,6 +605,7 @@ void MainWindow::startAudio() {
 		case Qt::PermissionStatus::Granted:
 			break;
 	}
+#endif
 	emit configureInput(settings.input);
 }
 
@@ -810,8 +815,8 @@ void MainWindow::logQso() {
 		grid = grid.left(2).toUpper() + grid.mid(2, 2) + grid.mid(4, 2).toLower() + grid.mid(6);
 	if (!grid.isEmpty() && !valid_gridsquare(grid.toStdString()))
 		return fail(qso_grid, tr("Their grid square needs 2, 4, 6 or 8 characters, e.g. JO62qm"));
-	QDateTime on(date, start, QTimeZone::UTC);
-	QDateTime off(date, end, QTimeZone::UTC);
+	QDateTime on(date, start, QTimeZone::utc());
+	QDateTime off(date, end, QTimeZone::utc());
 	if (off < on)
 		off = off.addDays(1); // the QSO ran past midnight UTC
 

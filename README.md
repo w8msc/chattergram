@@ -10,7 +10,8 @@ platform-neutral facade over it.
 
 ## Build
 
-Requires CMake 3.20+, a C++17 compiler and Qt 6.5+ (Widgets). miniaudio is
+Requires CMake 3.20+, a C++17 compiler and Qt 6.4+ (Widgets), so the Qt
+packaged with Debian 12 and Ubuntu 24.04 works. miniaudio is
 downloaded at configure time (pinned by hash).
 
     # macOS
@@ -42,8 +43,9 @@ insert text; `<CLEAR>` empties the transmit pane first, `<TX>` transmits it,
 `<PING>` sends a ping. Unknown tags are left as typed.
 
 Settings → Appearance switches between the system's light/dark mode, Light
-and Dark. Where the desktop ignores the request (some Linux desktops) the
-app falls back to Qt's Fusion style with a matching palette.
+and Dark. Where the desktop ignores the request (some Linux desktops), or
+with Qt older than 6.8, the app falls back to Qt's Fusion style with a
+matching palette.
 
 ### Bands and frequency presets
 
