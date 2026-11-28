@@ -1,5 +1,5 @@
 /*
-Tests for the desktop app: macro expansion, settings migration, and a smoke test
+Tests for the desktop app: macro expansion, settings, and a smoke test
 of the main window rendered offscreen.
 
 Uses its own QSettings domain so the real app's settings are never touched.
@@ -77,25 +77,6 @@ void test_macros() {
 
 	auto d = default_macros();
 	CHECK(d.size() == kMacroCount && !d[0].empty() && d[kMacroCount - 1].empty(), "defaults wrong");
-}
-
-void test_settings_migration() {
-	QSettings now;
-	now.clear();
-	QSettings old("chattergram-test-old", "Rattlegram");
-	old.clear();
-	old.setValue("callSign", "W1AW");
-	old.setValue("adif/band", "70cm");
-	old.setValue("messages", QStringList{"2026-11-26 22:29:20 - W1AW - Transmitted:\nhi"});
-	old.sync();
-	CHECK(migrate_settings(old), "nothing migrated");
-	CHECK(QSettings().value("callSign").toString() == "W1AW" && QSettings().value("adif/band").toString() == "70cm",
-		"settings not copied");
-	CHECK(old.value("callSign").toString() == "W1AW", "old store modified");
-	old.setValue("callSign", "K1ABC");
-	CHECK(!migrate_settings(old) && QSettings().value("callSign").toString() == "W1AW", "migrated twice");
-	old.clear();
-	now.clear();
 }
 
 void test_message_log() {
@@ -234,7 +215,6 @@ int main(int argc, char **argv) {
 	qRegisterMetaType<PttSettings>();
 
 	test_macros();
-	test_settings_migration();
 	test_message_log();
 	test_ptt_settings();
 	test_station_required();

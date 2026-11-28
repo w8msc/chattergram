@@ -403,17 +403,10 @@ void MainWindow::createMenus() {
 		updateMacroButtons();
 	});
 
+	// The waterfall is always shown (no View → Waterfall); drop the old
+	// choice so nothing else picks it up.
+	QSettings().remove("window/waterfall");
 	QMenu *view = menuBar()->addMenu(tr("&View"));
-	QAction *waterfall = view->addAction(tr("&Waterfall"));
-	waterfall->setCheckable(true);
-	waterfall->setChecked(QSettings().value("window/waterfall", true).toBool());
-	waterfall->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_W);
-	spectrum->setVisible(waterfall->isChecked());
-	connect(waterfall, &QAction::toggled, this, [this](bool on) {
-		spectrum->setVisible(on);
-		QSettings().setValue("window/waterfall", on);
-	});
-	view->addSeparator();
 	view->addAction(tr("Clear &Messages…"), this, &MainWindow::clearMessages);
 
 	QMenu *help = menuBar()->addMenu(tr("&Help"));

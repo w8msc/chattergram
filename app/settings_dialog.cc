@@ -255,7 +255,7 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	browse->setAutoDefault(false);
 	connect(browse, &QPushButton::clicked, this, [this] {
 		QString current = adif_path->text().isEmpty() ? Settings::default_adif_path() : adif_path->text();
-		QString f = QFileDialog::getSaveFileName(this, tr("ADIF Log File"), current, tr("ADIF files (*.adif *.adi)"),
+		QString f = QFileDialog::getSaveFileName(this, tr("ADIF Log File"), current, tr("ADIF files (*.adif)"),
 			nullptr, QFileDialog::DontConfirmOverwrite);
 		if (!f.isEmpty())
 			adif_path->setText(f);

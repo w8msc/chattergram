@@ -1,5 +1,5 @@
 /*
-ADIF (ADI format) log writer
+ADIF log writer (.adif files)
 */
 
 #include "adif.hh"

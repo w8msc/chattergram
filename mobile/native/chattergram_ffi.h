@@ -79,7 +79,7 @@ CG_EXPORT int32_t cg_spectrogram(uint32_t *pixels, uint64_t *serial);
 // `max` (start, length) byte ranges and returns how many there are.
 CG_EXPORT int32_t cg_split(const uint8_t *text, int32_t len, int32_t *starts, int32_t *lengths, int32_t max);
 
-// Appends one QSO to an ADIF (ADI) log with the desktop app's writer
+// Appends one QSO to an ADIF log (.adif) with the desktop app's writer
 // (core/adif), creating the file with a header if needed. Times are UTC
 // seconds since 1970; time_off 0 = not written. Empty strings and
 // freq_mhz 0 leave fields out. Returns 0, or -1 with a message in `error`.

@@ -1,11 +1,11 @@
 /*
-ADIF (ADI format) log writer, per ADIF 3.1.8 (https://adif.org/318/ADIF_318.htm)
+ADIF log writer (.adif files), per ADIF 3.1.8 (https://adif.org/318/ADIF_318.htm)
 
 ChatterGram transmits the COFDM signal of Rattlegram, logged as MODE OFDM. ADIF
 3.1.8 lists only RIBBIT_PIX and RIBBIT_SMS as OFDM submodes, so no SUBMODE is
 written.
 
-ADI is restricted to printable ASCII, so text is transliterated (ü -> u,
+ADIF files are restricted to printable ASCII, so text is transliterated (ü -> u,
 ł -> l, ... unknown characters become '?').
 */
 
@@ -35,7 +35,7 @@ struct AdifRecord {
 	std::string comment;          // UTF-8, transliterated on output
 };
 
-// Printable ASCII for ADI String fields; line breaks become spaces.
+// Printable ASCII for ADIF String fields; line breaks become spaces.
 std::string adif_ascii(std::string_view utf8);
 
 // ADIF Band enumeration value for a frequency, empty if outside the bands.

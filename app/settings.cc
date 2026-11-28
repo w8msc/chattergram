@@ -237,56 +237,6 @@ bool append_message_log(const QString &path, const LogEntry &e, QString &err) {
 	return true;
 }
 
-QString orthogram_settings_organization() {
-	// ChatterGram was previously called OrthoGram: organization
-	// "OrthoGram", domain "orthogram.org" (org.orthogram.OrthoGram.plist).
-#ifdef Q_OS_MACOS
-	return QStringLiteral("orthogram.org");
-#else
-	return QStringLiteral("OrthoGram");
-#endif
-}
-
-QString legacy_settings_organization() {
-	// Earlier builds used organization "aicodix", domain "aicodix.de". macOS
-	// stores settings by domain (de.aicodix.Rattlegram.plist), elsewhere by
-	// organization (~/.config/aicodix/Rattlegram.conf).
-#ifdef Q_OS_MACOS
-	return QStringLiteral("aicodix.de");
-#else
-	return QStringLiteral("aicodix");
-#endif
-}
-
-bool migrate_settings(QSettings &from) {
-	QSettings to;
-	// Without this, macOS also reports system-wide preferences as keys.
-	to.setFallbacksEnabled(false);
-	from.setFallbacksEnabled(false);
-	if (!to.allKeys().isEmpty())
-		return false;
-	const QStringList keys = from.allKeys();
-	if (keys.isEmpty())
-		return false;
-	for (const QString &k : keys)
-		to.setValue(k, from.value(k));
-	// Keep appending to the existing log rather than starting a new file:
-	// the default log locations of OrthoGram and the Rattlegram build.
-	if (to.value("adif/path").toString().isEmpty()) {
-		QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-		QDir dir(docs.isEmpty() ? QDir::homePath() : docs);
-		for (const char *old : {"OrthoGram/orthogram.adif", "Rattlegram/rattlegram.adi"}) {
-			QString old_log = dir.filePath(old);
-			if (QFile::exists(old_log)) {
-				to.setValue("adif/path", old_log);
-				break;
-			}
-		}
-	}
-	to.sync();
-	return true;
-}
-
 void forget_saved_log() {
 	QSettings s;
 	s.remove("log");

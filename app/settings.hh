@@ -14,7 +14,6 @@ Persistent application settings
 #include "ptt.hh"
 
 class QLineEdit;
-class QSettings;
 
 namespace chattergram {
 
@@ -145,17 +144,5 @@ bool append_message_log(const QString &path, const LogEntry &e, QString &err);
 void forget_saved_log();
 
 constexpr int kMaxLogEntries = 500;
-
-// One-time copy of settings and macros from one of the app's earlier
-// identities (OrthoGram, Rattlegram desktop) into ChatterGram's, if
-// ChatterGram has none yet. The old store is left untouched. Returns true if
-// anything was copied.
-bool migrate_settings(QSettings &from);
-
-// The settings store of OrthoGram, as ChatterGram was called before.
-QString orthogram_settings_organization();
-
-// The settings store of the earlier Rattlegram desktop build.
-QString legacy_settings_organization();
 
 }

@@ -81,7 +81,7 @@ to use on phones.
 
 ## App
 
-The waterfall on top (View → Waterfall hides it), then the Messages pane
+The waterfall on top, then the Messages pane
 (empty at startup, holds this session only; sent text in red; click a call
 sign to make it the other station), the transmit pane below it (empty at
 startup; Cmd/Ctrl+Return transmits; text over 170 bytes is split into several
@@ -128,11 +128,11 @@ optional. Log QSO (Cmd/Ctrl+L) writes one record with QSO_DATE, TIME_ON,
 QSO_DATE_OFF, TIME_OFF, RST_SENT, RST_RCVD and GRIDSQUARE, then clears the
 call and all QSO fields. Optionally (off by default, since it would duplicate logged QSOs)
 every received message can be logged as well. Records go to an ADIF 3.1.8
-ADI file, by default
+ADIF file, by default
 `~/Documents/ChatterGram/chattergram.adif` (Settings → Station & Log; File →
 Show ADIF Log File). Records use `MODE` `OFDM` without `SUBMODE`, since ADIF
 3.1.8 defines no submode for it. The message goes in `COMMENT`,
-transliterated to ASCII because ADI files are ASCII only. `FREQ`/`BAND` and
+transliterated to ASCII because ADIF files are ASCII only. `FREQ`/`BAND` and
 `MY_GRIDSQUARE` are written when set.
 
 ### Message log
@@ -185,16 +185,6 @@ then `sudo udevadm control --reload && sudo udevadm trigger` and replug.
 anonymous default. Supported sample rates: 8000, 16000, 32000, 44100, 48000
 (WAV files at other rates must be resampled). Run `chattergram-cli --help` for all options.
 
-## Migrating from OrthoGram or the Rattlegram desktop build
-
-ChatterGram was previously called OrthoGram and was renamed to avoid
-confusion with an unrelated Python library of that name. On first start
-ChatterGram copies settings and macros from OrthoGram or, if there are none,
-from the earlier Rattlegram desktop build, and keeps appending to the ADIF log
-those used (by default `~/Documents/OrthoGram/orthogram.adif` or
-`~/Documents/Rattlegram/rattlegram.adi`). The old settings are left
-untouched.
-
 ## Layout
 
     core/   modem facade (encoder, decoder, events, spectrum) and WAV I/O
@@ -212,4 +202,3 @@ untouched.
 ChatterGram is released under the MIT License, Copyright (c) 2026 Mike Case;
 see `LICENSE`. It includes the Rattlegram modem (0BSD) and miniaudio
 (MIT No Attribution) and uses Qt under LGPL-3.0; see `THIRD_PARTY_NOTICES.md`.
-# chattergram
