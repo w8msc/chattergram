@@ -84,51 +84,6 @@ void main() {
       expect(v.text, 'DL1ABCP 1');
     });
 
-    test('radio services', () {
-      final s = Settings()..service = RadioService.gmrs;
-      expect(s.stationMissing, ['call sign']);
-      s.callSign = 'WRXX123';
-      expect(s.stationComplete, isTrue);
-      expect(s.txCallSign, 'WRXX123');
-      s
-        ..service = RadioService.frs
-        ..callSign = '';
-      expect(s.stationComplete, isTrue);
-      expect(s.txCallSign, anonymousCall);
-      s.callSign = 'BOB';
-      expect(s.txCallSign, 'BOB');
-      s.service = RadioService.ham;
-      // Ham has its own call sign, not FRS's.
-      expect(s.stationMissing, ['call sign', 'grid square']);
-    });
-
-    test('each service keeps its own call sign', () {
-      final s = Settings()..callSign = 'N0CALL';
-      s
-        ..service = RadioService.gmrs
-        ..callSign = 'WRXX123';
-      expect(s.callSigns[RadioService.ham], 'N0CALL');
-      expect(s.callSigns[RadioService.gmrs], 'WRXX123');
-      s.service = RadioService.frs;
-      expect(s.txCallSign, anonymousCall);
-      s.service = RadioService.ham;
-      expect(s.txCallSign, 'N0CALL');
-    });
-
-    test('macros and grid per service', () {
-      final s = Settings()..grid = 'FN31pr';
-      expect(s.macros.first.label, 'CQ');
-      expect(s.stationGrid, 'FN31pr');
-      s.macros = [const Macro('Mine', 'ham only'), ...s.macros.skip(1)];
-      s.service = RadioService.gmrs;
-      expect(s.macros.first.label, 'Calling');
-      expect(s.stationGrid, '', reason: 'GMRS has no grid square');
-      expect(s.stationMissing, ['call sign']);
-      s.service = RadioService.ham;
-      expect(s.macros.first.text, 'ham only');
-      expect(defaultMacros(ham: false).length, macroCount);
-    });
-
     test('transmit lock', () {
       final s = Settings();
       expect(s.stationMissing, ['call sign', 'grid square']);
@@ -136,6 +91,36 @@ void main() {
       expect(s.stationMissing, ['grid square']);
       s.grid = 'FN31pr';
       expect(s.stationComplete, isTrue);
+    });
+  });
+
+  group('QSO fields', () {
+    test('date and time tidying', () {
+      expect(normalizeQsoDate('20261128'), '2026-11-28');
+      expect(normalizeQsoDate(' 2026-1128 '), '2026-11-28');
+      expect(normalizeQsoDate('2026-11'), '2026-11');
+      expect(normalizeQsoTime('1430'), '14:30:00');
+      expect(normalizeQsoTime('143005'), '14:30:05');
+      expect(normalizeQsoTime('14:30'), '14:30:00');
+      expect(normalizeQsoTime('143'), '143');
+    });
+
+    test('parse', () {
+      expect(
+        parseQsoTime('2026-11-28', '14:30:05'),
+        DateTime.utc(2026, 11, 28, 14, 30, 5),
+      );
+      expect(parseQsoTime('2026-11-28', '25:00:00'), isNull);
+      expect(parseQsoTime('2026-02-30', '12:00:00'), isNull);
+      expect(parseQsoTime('2026-11', '12:00:00'), isNull);
+    });
+
+    test('their grid square', () {
+      expect(validTheirGrid('JO62qm'), isTrue);
+      expect(validTheirGrid('JO62'), isTrue);
+      expect(validTheirGrid('JO'), isTrue);
+      expect(validTheirGrid('JO62qm42'), isFalse, reason: 'up to 6 characters');
+      expect(validTheirGrid('JO6'), isFalse);
     });
   });
 

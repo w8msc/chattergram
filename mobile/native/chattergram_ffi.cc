@@ -308,19 +308,65 @@ int32_t cg_split(const uint8_t *text, int32_t len, int32_t *starts, int32_t *len
 	return n;
 }
 
-int32_t cg_channels(int32_t service, cg_channel *out, int32_t max) {
-	const auto &channels = service_channels(service == CG_SERVICE_GMRS ? PersonalRadioService::GMRS
-		: PersonalRadioService::FRS);
-	for (int32_t i = 0; out && i < max && i < int32_t(channels.size()); ++i) {
-		const RadioChannel &c = channels[i];
-		cg_channel &o = out[i];
-		o = cg_channel{};
-		copy_text(o.name, sizeof o.name, c.name);
-		o.mhz = c.mhz;
-		o.tx_mhz = c.tx_mhz;
-		o.max_watts = c.max_watts;
+int32_t cg_adif_append(const char *path, const char *call, const char *station_callsign,
+		int64_t time_on, int64_t time_off, const char *band, double freq_mhz, const char *my_gridsquare,
+		const char *gridsquare, const char *rst_sent, const char *rst_rcvd, const char *comment,
+		const char *program_version, char *error, int32_t error_size) {
+	auto str = [](const char *s) { return std::string(s ? s : ""); };
+	AdifRecord r;
+	r.call = str(call);
+	r.station_callsign = str(station_callsign);
+	r.time = static_cast<std::time_t>(time_on);
+	r.time_off = static_cast<std::time_t>(time_off);
+	r.band = str(band);
+	r.freq_mhz = freq_mhz;
+	r.my_gridsquare = str(my_gridsquare);
+	r.gridsquare = str(gridsquare);
+	r.rst_sent = str(rst_sent);
+	r.rst_rcvd = str(rst_rcvd);
+	r.comment = str(comment);
+	std::string err;
+	if (!path || r.call.empty())
+		err = "no file or call sign";
+	else if (adif_append(path, r, str(program_version), err))
+		return 0;
+	if (error && error_size > 0)
+		copy_text(error, size_t(error_size), err);
+	return -1;
+}
+
+int32_t cg_band_presets(int32_t plan, cg_preset *out, int32_t max) {
+	int32_t n = 0;
+	for (const BandPresets &b : band_plan(plan == CG_PLAN_IARU_R1 ? BandPlan::IARU_R1 : BandPlan::US)) {
+		for (const auto *list : {&b.fm, &b.usb}) {
+			for (const FrequencyPreset &p : *list) {
+				if (out && n < max) {
+					out[n] = cg_preset{};
+					copy_text(out[n].band, sizeof out[n].band, b.band);
+					out[n].mhz = p.mhz;
+					out[n].usb = p.mode == RadioMode::USB ? 1 : 0;
+				}
+				++n;
+			}
+		}
 	}
-	return int32_t(channels.size());
+	return n;
+}
+
+int32_t cg_adif_bands(char *out, int32_t size) {
+	std::string all;
+	for (const std::string &b : adif_vhf_uhf_bands())
+		all += (all.empty() ? "" : " ") + b;
+	if (out && size > 0)
+		copy_text(out, size_t(size), all);
+	return int32_t(all.size());
+}
+
+int32_t cg_adif_band(double mhz, char *out, int32_t size) {
+	std::string b = adif_band(mhz);
+	if (out && size > 0)
+		copy_text(out, size_t(size), b);
+	return int32_t(b.size());
 }
 
 int32_t cg_valid_call(const char *call_sign) {

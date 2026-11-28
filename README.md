@@ -60,8 +60,13 @@ NDK (Gradle fetches the version it needs) and JDK 17:
 The version comes from `CMakeLists.txt` like the desktop app's (0.1.2 is
 versionCode 102). The APK is signed with the Android debug key and is 64-bit
 ARM only. On Android the microphone is opened unprocessed (no noise
-suppression or AGC, which damage the signal). Not in the Android app yet:
-QSO/ADIF logging, band presets, repeater mode and PTT (use the radio's VOX).
+suppression or AGC, which damage the signal). For ham, the bar under the
+waterfall has the band and frequency (the desktop's band plan presets, or
+any frequency) and a Log QSO button: the form takes the other station, UTC
+date and times (filled in as messages are exchanged), reports and their
+grid, and appends the QSO to `chattergram.adif` with the desktop's ADIF
+writer; ⋮ → Share ADIF log sends it to another app. Not in the Android app
+yet: PTT (use the radio's VOX).
 For screenshots, build with `--dart-define=CHATTERGRAM_DEMO=true` to start
 with a sample station and conversation.
 
@@ -76,32 +81,13 @@ other station), transmit pane below (empty at startup; Cmd/Ctrl+Return transmits
 170 bytes is split into several messages and queued), twelve macro buttons
 (F1-F12, right-click to edit) and the waterfall.
 
-The Service dropdown at the top left of the main window (also Settings →
-Station & Log → Radio service) selects ham (amateur radio), GMRS or FRS.
-Ham shows the band and frequency presets; FRS and GMRS show a Channel
-dropdown with the standard US channels instead: 1-22 for FRS, and 1-22
-plus repeater channels 15R-22R (receive on 462 MHz, transmit 5 MHz higher)
-for GMRS, each with its power limit in the tooltip. Transmitting (Transmit, Ping, `<TX>`/`<PING>` macros and repeater
-mode) is locked until what the service requires is set, and the app asks on
-first start:
-
-| Service | Required to transmit | QSO logging (ADIF, bands, Log QSO) |
-|---|---|---|
-| Ham | call sign and grid square (4 or 6 characters, e.g. FN31 or FN31pr) | yes |
-| GMRS | call sign | no |
-| FRS | nothing; without a call sign messages are sent as `ANONYMOUS` | no |
-
-Each service keeps its own call sign, channel (FRS, GMRS) and macros, so
-switching between them never changes another service's settings. The grid
-square is ham only: GMRS and FRS don't show or send it (`<MYGRID>` inserts
-nothing there). New GMRS and FRS macro sets start with plain-language calls
-instead of CQ and grid reports.
-
-The message log is kept for every service. Settings are saved with the
-others (on Linux in `~/.config/ChatterGram/ChatterGram.conf`, on macOS in
-`~/Library/Preferences/org.chattergram.ChatterGram.plist`). The Android app
-has the same radio services. Check your service's rules on data
-transmissions before using GMRS or FRS.
+ChatterGram is for amateur radio (ham) only. Transmitting (Transmit, Ping,
+`<TX>`/`<PING>` macros) is locked until your call sign and
+grid square (4 or 6 characters, e.g. FN31 or FN31pr) are set under
+Settings → Station & Log; the app asks for them on first start. They are
+saved with the other settings (on Linux in
+`~/.config/ChatterGram/ChatterGram.conf`, on macOS in
+`~/Library/Preferences/org.chattergram.ChatterGram.plist`).
 
 Macro tags: `<MYCALL>` `<CALL>` `<MYGRID>` `<MYGRID4>` `<TIME>` `<UTC>` `<DATE>` `<UDATE>` `<RXMSG>`
 insert text; `<CLEAR>` empties the transmit pane first, `<TX>` transmits it,

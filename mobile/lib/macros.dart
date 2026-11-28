@@ -113,26 +113,15 @@ MacroResult expandMacro(String text, MacroContext ctx) {
   return r;
 }
 
-/// Default macros: ham CQ, reports with grid and 73; for GMRS and FRS
-/// ([ham] false) plain-language calls. Same as the desktop app.
-List<Macro> defaultMacros({bool ham = true}) => [
-  if (ham) ...[
-    const Macro('CQ', 'CQ CQ CQ de <MYCALL> <MYCALL> pse k<TX>'),
-    const Macro('Answer', '<CALL> de <MYCALL> '),
-    const Macro(
-      'Report',
-      '<CALL> de <MYCALL>: copied you fine at <UTC>, grid <MYGRID4>. ',
-    ),
-    const Macro('73', '<CALL> de <MYCALL>: thanks, 73!<TX>'),
-    const Macro('Ping', '<PING>'),
-    const Macro('QRZ?', 'QRZ? de <MYCALL> k<TX>'),
-  ] else ...[
-    const Macro('Calling', 'Anyone on frequency? This is <MYCALL><TX>'),
-    const Macro('Answer', '<CALL>, this is <MYCALL>. '),
-    const Macro('Time', '<CALL>, this is <MYCALL>: it is <TIME> here. '),
-    const Macro('Thanks', '<CALL>, this is <MYCALL>: thanks, clear.<TX>'),
-    const Macro('Ping', '<PING>'),
-    const Macro('Again?', '<CALL>, say again please.<TX>'),
-  ],
+List<Macro> defaultMacros() => [
+  const Macro('CQ', 'CQ CQ CQ de <MYCALL> <MYCALL> pse k<TX>'),
+  const Macro('Answer', '<CALL> de <MYCALL> '),
+  const Macro(
+    'Report',
+    '<CALL> de <MYCALL>: copied you fine at <UTC>, grid <MYGRID4>. ',
+  ),
+  const Macro('73', '<CALL> de <MYCALL>: thanks, 73!<TX>'),
+  const Macro('Ping', '<PING>'),
+  const Macro('QRZ?', 'QRZ? de <MYCALL> k<TX>'),
   for (var i = 6; i < macroCount; ++i) const Macro(),
 ];

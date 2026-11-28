@@ -84,25 +84,6 @@ int main() {
 	check_plan(BandPlan::IARU_R1, r1_avoid, sizeof(r1_avoid) / sizeof(*r1_avoid));
 	CHECK(band_presets(BandPlan::US, "4m") == nullptr, "4m is not a US band");
 	CHECK(band_presets(BandPlan::IARU_R1, "1.25m") == nullptr, "1.25m is not a Region 1 band");
-	// FRS and GMRS channels.
-	const auto &frs = service_channels(PersonalRadioService::FRS);
-	const auto &gmrs = service_channels(PersonalRadioService::GMRS);
-	CHECK(frs.size() == 22 && gmrs.size() == 30, "%zu FRS, %zu GMRS channels", frs.size(), gmrs.size());
-	auto near = [](double a, double b) { return std::fabs(a - b) < 1e-6; };
-	auto at = [&](PersonalRadioService s, const char *name) { return find_channel(s, name); };
-	CHECK(near(at(PersonalRadioService::FRS, "1")->mhz, 462.5625), "FRS 1");
-	CHECK(near(at(PersonalRadioService::FRS, "7")->mhz, 462.7125), "FRS 7");
-	CHECK(near(at(PersonalRadioService::FRS, "8")->mhz, 467.5625) && at(PersonalRadioService::FRS, "8")->max_watts == 0.5, "FRS 8");
-	CHECK(near(at(PersonalRadioService::FRS, "14")->mhz, 467.7125), "FRS 14");
-	CHECK(near(at(PersonalRadioService::FRS, "15")->mhz, 462.5500) && at(PersonalRadioService::FRS, "15")->max_watts == 2, "FRS 15");
-	CHECK(near(at(PersonalRadioService::FRS, "22")->mhz, 462.7250), "FRS 22");
-	CHECK(at(PersonalRadioService::FRS, "15R") == nullptr, "FRS has no repeater channels");
-	CHECK(at(PersonalRadioService::GMRS, "1")->max_watts == 5 && at(PersonalRadioService::GMRS, "22")->max_watts == 50, "GMRS power");
-	const RadioChannel *r = at(PersonalRadioService::GMRS, "20R");
-	CHECK(r && near(r->mhz, 462.6750) && near(r->tx_mhz, 467.6750), "GMRS 20R");
-	for (const RadioChannel &c : gmrs)
-		CHECK(c.name.back() == 'R' ? near(c.tx_mhz - c.mhz, 5) : near(c.tx_mhz, c.mhz), "GMRS %s offset", c.name.c_str());
-
 	std::printf("%d/%d checks passed\n", checks - failures, checks);
 	return failures ? 1 : 0;
 }

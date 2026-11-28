@@ -85,7 +85,7 @@ QString normalize_qso_time(const QString &text) {
 }
 
 MainWindow::MainWindow(QWidget *parent)
-	: QMainWindow(parent), settings(Settings::load()), macros(load_macros(settings.service)) {
+	: QMainWindow(parent), settings(Settings::load()), macros(load_macros()) {
 	forget_saved_log();
 	apply_appearance(settings.appearance);
 	setWindowTitle(QApplication::applicationDisplayName());
@@ -95,28 +95,12 @@ MainWindow::MainWindow(QWidget *parent)
 	layout->setContentsMargins(8, 6, 8, 0);
 	layout->setSpacing(6);
 
-	// Station bar: service, station, then bands (ham) or channels (FRS/GMRS).
+	// Station bar: station, band and frequency.
 	auto *station = new QHBoxLayout;
-	station->addWidget(new QLabel(tr("Service:"), central));
-	service_combo = new QComboBox(central);
-	service_combo->setFocusPolicy(Qt::ClickFocus);
-	for (RadioService r : {RadioService::Ham, RadioService::GMRS, RadioService::FRS})
-		service_combo->addItem(radio_service_name(r), static_cast<int>(r));
-	service_combo->setCurrentIndex(service_combo->findData(static_cast<int>(settings.service)));
-	service_combo->setToolTip(tr("Radio service. Ham needs your call sign and grid square and offers QSO logging; "
-		"GMRS needs your call sign; FRS needs nothing (without a call sign messages are sent as %1).")
-		.arg(kAnonymousCall));
-	connect(service_combo, &QComboBox::currentIndexChanged, this, [this] {
-		if (!updating_combos)
-			setService(static_cast<RadioService>(service_combo->currentData().toInt()));
-	});
-	station->addWidget(service_combo);
-	station->addSpacing(12);
 	my_call = new QLabel(central);
 	station->addWidget(my_call);
 	station->addSpacing(16);
-	band_label = new QLabel(tr("Band:"), central);
-	station->addWidget(band_label);
+	station->addWidget(new QLabel(tr("Band:"), central));
 	band_combo = new QComboBox(central);
 	band_combo->setFocusPolicy(Qt::ClickFocus);
 	band_combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
@@ -149,36 +133,13 @@ MainWindow::MainWindow(QWidget *parent)
 				preset_combo->currentText().section(' ', 1)), true);
 	});
 	station->addWidget(preset_combo);
-	channel_label = new QLabel(tr("Channel:"), central);
-	station->addWidget(channel_label);
-	channel_combo = new QComboBox(central);
-	channel_combo->setFocusPolicy(Qt::ClickFocus);
-	channel_combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-	connect(channel_combo, &QComboBox::currentIndexChanged, this, [this] {
-		if (updating_combos)
-			return;
-		settings.set_channel(channel_combo->currentData().toString());
-		settings.save();
-		for (const RadioChannel &c : radio_channels(settings.service)) {
-			if (settings.channel() != c.name.c_str())
-				continue;
-			QString f = QString::number(c.mhz, 'f', 4);
-			setStatus(c.tx_mhz != c.mhz
-				? tr("Set your radio to %1 repeater channel %2: receive %3 MHz, transmit %4 MHz")
-					.arg(radio_service_name(settings.service), settings.channel(), f, QString::number(c.tx_mhz, 'f', 4))
-				: tr("Set your radio to %1 channel %2 (%3 MHz)").arg(radio_service_name(settings.service), settings.channel(), f),
-				true);
-		}
-	});
-	station->addWidget(channel_combo);
 	station->addStretch(1);
 	tx_indicator = new QLabel(central);
 	tx_indicator->setAlignment(Qt::AlignCenter);
 	tx_indicator->setMinimumWidth(110);
 	station->addWidget(tx_indicator);
 	layout->addLayout(station);
-	qso_box = createQsoBar(central);
-	layout->addWidget(qso_box);
+	layout->addWidget(createQsoBar(central));
 
 	splitter = new QSplitter(Qt::Vertical, central);
 	splitter->setChildrenCollapsible(false);
@@ -241,7 +202,6 @@ MainWindow::MainWindow(QWidget *parent)
 
 	createMenus();
 	rebuildBandCombo();
-	rebuildChannelCombo();
 	updateMacroButtons();
 	updateTxIndicator();
 	updateTransmitLock();
@@ -249,8 +209,7 @@ MainWindow::MainWindow(QWidget *parent)
 		// Ask right away, once the main window is up.
 		QTimer::singleShot(0, this, [this] {
 			QMessageBox::information(this, tr("Station Details Required"),
-				tr("Choose your radio service and enter your station details before transmitting: "
-				   "ham needs your call sign and grid square, GMRS your call sign, FRS nothing. "
+				tr("Enter your call sign and grid square before transmitting. "
 				   "They are saved and only need to be entered once."));
 			openSettings();
 		});
@@ -382,9 +341,9 @@ void MainWindow::createMenus() {
 	QAction *prefs = file->addAction(tr("&Settings…"), this, &MainWindow::openSettings);
 	prefs->setMenuRole(QAction::PreferencesRole);
 	prefs->setShortcut(QKeySequence::Preferences);
-	QAction *log_qso = log_qso_action = file->addAction(tr("&Log QSO"), this, &MainWindow::logQso);
+	QAction *log_qso = file->addAction(tr("&Log QSO"), this, &MainWindow::logQso);
 	log_qso->setShortcut(Qt::CTRL | Qt::Key_L);
-	show_adif_action = file->addAction(tr("Show ADIF &Log File"), this, [this] {
+	file->addAction(tr("Show ADIF &Log File"), this, [this] {
 		QFileInfo info(settings.adifPath());
 		QDir().mkpath(info.absolutePath());
 		QDesktopServices::openUrl(QUrl::fromLocalFile(info.absolutePath()));
@@ -428,11 +387,10 @@ void MainWindow::createMenus() {
 		edit_macro_menu->addAction(QString(), this, [this, i] { editMacro(i); });
 	mac->addAction(tr("&Restore Default Macros…"), this, [this] {
 		if (QMessageBox::question(this, tr("Restore Default Macros"),
-				tr("Replace all %1 macros with the defaults? The other services' macros are kept.")
-					.arg(radio_service_name(settings.service))) != QMessageBox::Yes)
+				tr("Replace all macros with the defaults?")) != QMessageBox::Yes)
 			return;
-		macros = default_macros(settings.service);
-		save_macros(macros, settings.service);
+		macros = default_macros();
+		save_macros(macros);
 		updateMacroButtons();
 	});
 
@@ -475,8 +433,8 @@ void MainWindow::updateMacroButtons() {
 
 MacroContext MainWindow::macroContext() const {
 	MacroContext ctx;
-	ctx.my_call = settings.tx_call_sign();
-	ctx.my_grid = settings.station_grid(); // ham only
+	ctx.my_call = settings.call_sign;
+	ctx.my_grid = settings.my_grid;
 	ctx.their_call = other_call->text().trimmed();
 	ctx.last_message = last_message;
 	return ctx;
@@ -509,7 +467,7 @@ void MainWindow::editMacro(int index) {
 	if (dialog.exec() != QDialog::Accepted)
 		return;
 	macros[index] = dialog.macro();
-	save_macros(macros, settings.service);
+	save_macros(macros);
 	updateMacroButtons();
 }
 
@@ -593,7 +551,7 @@ void MainWindow::transmitPane() {
 	QString text = tx->toPlainText();
 	if (text.trimmed().isEmpty() || !canTransmit())
 		return;
-	queueText(text, settings.tx_call_sign(), tr("Transmitted"));
+	queueText(text, settings.call_sign, tr("Transmitted"));
 	tx->clear();
 }
 
@@ -612,7 +570,7 @@ void MainWindow::queueText(const QString &text, const QString &call, const QStri
 void MainWindow::queuePing() {
 	if (!canTransmit())
 		return;
-	queue.append({QByteArray(), settings.tx_call_sign(), tr("Sent ping")});
+	queue.append({QByteArray(), settings.call_sign, tr("Sent ping")});
 	if (!is_transmitting && !gap_timer->isActive())
 		sendNext();
 	updateTxIndicator();
@@ -628,56 +586,16 @@ void MainWindow::sendNext() {
 	}
 	Outgoing o = queue.takeFirst();
 	log(LogEntry::Kind::Sent, o.call, o.info, QString::fromUtf8(o.payload));
-	// Log our own messages (not repeats or pings) against the other station.
+	// Log our own messages (not pings) against the other station.
 	QString their = other_call->text().trimmed();
-	if (!o.payload.isEmpty() && o.call == settings.tx_call_sign() && !their.isEmpty())
+	if (!o.payload.isEmpty() && o.call == settings.call_sign && !their.isEmpty())
 		touchQso();
-	if (settings.adif_log_messages && settings.adif_log_sent && !o.payload.isEmpty() && o.call == settings.tx_call_sign() && !their.isEmpty())
+	if (settings.adif_log_messages && settings.adif_log_sent && !o.payload.isEmpty() && o.call == settings.call_sign && !their.isEmpty())
 		logAdif(their, tr("TX: %1").arg(QString::fromUtf8(o.payload)));
 	emit transmit(o.payload, o.call, settings.encoder());
 	// Set immediately so a second click can't race the worker's confirmation.
 	is_transmitting = true;
 	updateTxIndicator();
-}
-
-void MainWindow::rebuildChannelCombo() {
-	updating_combos = true;
-	channel_combo->clear();
-	channel_combo->addItem(tr("Not set"), QString());
-	const auto &channels = radio_channels(settings.service);
-	for (const RadioChannel &c : channels) {
-		QString name = QString::fromStdString(c.name);
-		bool repeater = c.tx_mhz != c.mhz;
-		channel_combo->addItem(tr("%1  %2%3").arg(name, QString::number(c.mhz, 'f', 4), repeater ? tr(" rpt") : QString()),
-			name);
-		QString watts = c.max_watts < 1 ? tr("0.5 W") : tr("%1 W").arg(c.max_watts);
-		channel_combo->setItemData(channel_combo->count() - 1, repeater
-			? tr("Repeater channel %1: receive %2 MHz, transmit %3 MHz, up to %4")
-				.arg(name, QString::number(c.mhz, 'f', 4), QString::number(c.tx_mhz, 'f', 4), watts)
-			: tr("Channel %1: %2 MHz, up to %3").arg(name, QString::number(c.mhz, 'f', 4), watts), Qt::ToolTipRole);
-	}
-	int i = channel_combo->findData(settings.channel());
-	channel_combo->setCurrentIndex(i < 0 ? 0 : i);
-	channel_combo->setToolTip(tr("%1 channel your radio is on. Channels 8-14 are limited to 0.5 W.")
-		.arg(radio_service_name(settings.service)));
-	updating_combos = false;
-}
-
-void MainWindow::setService(RadioService service) {
-	if (service == settings.service)
-		return;
-	settings.service = service;
-	settings.save();
-	// Each service has its own macros.
-	macros = load_macros(service);
-	updateMacroButtons();
-	rebuildChannelCombo();
-	updateTransmitLock();
-	if (!settings.station_complete())
-		setStatus(tr("Transmit locked: %1 needs your %2. Set it in Settings.")
-			.arg(radio_service_name(service), settings.station_missing().join(tr(" and "))), true);
-	else
-		setStatus(tr("Radio service: %1").arg(radio_service_name(service)), true);
 }
 
 void MainWindow::updateTransmitLock() {
@@ -690,31 +608,13 @@ void MainWindow::updateTransmitLock() {
 	send_button->setToolTip(ok ? describe(tr("Transmit the transmit pane"), QKeySequence(Qt::CTRL | Qt::Key_Return)) : locked);
 	ping_button->setToolTip(ok ? describe(tr("Transmit just your call sign"), QKeySequence(Qt::CTRL | Qt::Key_P)) : locked);
 	if (ok) {
-		// The service is in the dropdown next to it.
-		QString text = tr("My call: %1").arg(settings.tx_call_sign());
-		if (!settings.station_grid().isEmpty())
-			text += tr("  Grid: %1").arg(settings.station_grid());
-		my_call->setText(text);
+		my_call->setText(tr("My call: %1  Grid: %2").arg(settings.call_sign, settings.my_grid));
 		my_call->setStyleSheet(QString());
-		my_call->setToolTip(settings.tx_call_sign() == kAnonymousCall
-			? tr("FRS without a call sign: messages are sent as %1. Set a call sign in Settings.").arg(kAnonymousCall)
-			: QString());
+		my_call->setToolTip(QString());
 	} else {
 		my_call->setText(tr("Transmit locked: set %1").arg(settings.station_missing().join(tr(" and "))));
 		my_call->setStyleSheet(QStringLiteral("QLabel { color: #c62828; font-weight: bold; }"));
 		my_call->setToolTip(locked);
-	}
-	// QSO logging, bands and presets are for ham only.
-	bool ham = settings.qso_logging();
-	qso_box->setVisible(ham);
-	for (QWidget *w : {static_cast<QWidget *>(band_label), static_cast<QWidget *>(band_combo), static_cast<QWidget *>(preset_combo)})
-		w->setVisible(ham);
-	// FRS and GMRS use channels instead of bands.
-	channel_label->setVisible(!ham);
-	channel_combo->setVisible(!ham);
-	for (QAction *a : {log_qso_action, show_adif_action}) {
-		a->setVisible(ham);
-		a->setEnabled(ham);
 	}
 }
 
@@ -794,23 +694,11 @@ void MainWindow::applySettings(const Settings &next) {
 	bool ptt_changed = next.ptt != settings.ptt;
 	bool look_changed = next.appearance != settings.appearance;
 	QString band = settings.band;
-	QString gmrs_channel = settings.gmrs_channel, frs_channel = settings.frs_channel;
-	bool service_changed = next.service != settings.service;
 	settings = next;
-	// The band and channel live in the main window, not the dialog.
+	// The band lives in the main window, not the dialog.
 	settings.band = band;
-	settings.gmrs_channel = gmrs_channel;
-	settings.frs_channel = frs_channel;
 	settings.sanitize();
 	settings.save();
-	updating_combos = true;
-	service_combo->setCurrentIndex(service_combo->findData(static_cast<int>(settings.service)));
-	updating_combos = false;
-	if (service_changed) {
-		macros = load_macros(settings.service);
-		updateMacroButtons();
-	}
-	rebuildChannelCombo();
 	updateTransmitLock();
 	rebuildBandCombo();
 	if (look_changed)
@@ -850,13 +738,11 @@ void MainWindow::log(LogEntry::Kind kind, const QString &call, const QString &in
 }
 
 void MainWindow::logAdif(const QString &their_call, const QString &comment) {
-	if (!settings.qso_logging())
-		return;
 	if (!settings.adif_log_messages || their_call.isEmpty())
 		return;
 	AdifRecord r;
 	r.call = their_call.toStdString();
-	r.station_callsign = settings.ham_call_sign.toStdString(); // ADIF is ham only
+	r.station_callsign = settings.call_sign.toStdString();
 	r.time = std::time(nullptr);
 	r.band = settings.band.toStdString();
 	r.freq_mhz = settings.radio_freq_mhz;
@@ -1002,8 +888,6 @@ bool blank(const QLineEdit *e) {
 }
 
 void MainWindow::touchQso() {
-	if (!settings.qso_logging())
-		return;
 	QDateTime now = QDateTime::currentDateTimeUtc();
 	if (blank(qso_date))
 		qso_date->setText(now.date().toString("yyyy-MM-dd"));
@@ -1023,8 +907,6 @@ void MainWindow::clearQso() {
 }
 
 void MainWindow::logQso() {
-	if (!settings.qso_logging())
-		return;
 	auto fail = [this](QLineEdit *field, const QString &why) {
 		setStatus(why, true);
 		field->setFocus();
@@ -1061,7 +943,7 @@ void MainWindow::logQso() {
 
 	AdifRecord r;
 	r.call = call.toStdString();
-	r.station_callsign = settings.ham_call_sign.toStdString(); // ADIF is ham only
+	r.station_callsign = settings.call_sign.toStdString();
 	r.time = static_cast<std::time_t>(on.toSecsSinceEpoch());
 	r.time_off = static_cast<std::time_t>(off.toSecsSinceEpoch());
 	r.band = settings.band.toStdString();
@@ -1092,7 +974,7 @@ void MainWindow::onEvent(const Event &ev) {
 		setStatus(tr("From %1 - Mode %2 - CFO %3 Hz").arg(call).arg(ev.mode).arg(ev.cfo, 0, 'f', 2), true);
 	};
 	auto heard = [&] {
-		if (other_call->text().trimmed().isEmpty() && call != settings.tx_call_sign())
+		if (other_call->text().trimmed().isEmpty() && call != settings.call_sign)
 			other_call->setText(call);
 		if (call == other_call->text().trimmed())
 			touchQso();
@@ -1127,43 +1009,9 @@ void MainWindow::onEvent(const Event &ev) {
 			heard();
 			log(LogEntry::Kind::Received, call, tr("Received"), text);
 			logAdif(call, tr("RX: %1").arg(text));
-			if (settings.repeater)
-				repeat(ev);
 			break;
 		}
 	}
-}
-
-void MainWindow::repeat(const Event &ev) {
-	if (!settings.station_complete())
-		return;
-	QByteArray payload(ev.payload.data(), ev.payload.size());
-	QString call = QString::fromStdString(ev.call_sign);
-	QDateTime now = QDateTime::currentDateTime();
-	for (auto it = repeated.begin(); it != repeated.end();) {
-		if (it->time.secsTo(now) < settings.repeater_debounce) {
-			if (it->call == call && it->payload == payload) {
-				setStatus(tr("Ignoring"), true);
-				return;
-			}
-			++it;
-		} else {
-			it = repeated.erase(it);
-		}
-	}
-	if (settings.repeater_debounce > 0)
-		repeated.append({now, call, payload});
-	// Repeat under the original sender's call sign, as the Android app does.
-	// Repeats go through the queue, so several arriving close together are
-	// sent one after another instead of cutting each other off.
-	++repeats_pending;
-	QTimer::singleShot(1000 * settings.repeater_delay, this, [this, payload, call] {
-		--repeats_pending;
-		queue.append({payload, call, tr("Repeated")});
-		if (!is_transmitting && !gap_timer->isActive())
-			sendNext();
-		updateTxIndicator();
-	});
 }
 
 void MainWindow::openSettings() {

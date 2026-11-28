@@ -166,119 +166,6 @@ void test_ptt_settings() {
 	s.remove("ptt");
 }
 
-bool qso_hidden_main(MainWindow &w) {
-	for (auto *g : w.findChildren<QGroupBox *>())
-		if (g->title().startsWith("QSO"))
-			return g->isHidden();
-	return false;
-}
-
-void test_radio_services() {
-	Settings s;
-	CHECK(s.service == RadioService::Ham && s.qso_logging(), "ham is not the default");
-	s.service = RadioService::GMRS;
-	CHECK(s.station_missing() == QStringList{"call sign"} && !s.qso_logging(), "GMRS needs: %s",
-		qPrintable(s.station_missing().join(", ")));
-	s.set_call_sign("WRXX123");
-	CHECK(s.station_complete() && s.tx_call_sign() == "WRXX123", "GMRS without a grid locked");
-	s.service = RadioService::FRS;
-	CHECK(s.station_complete() && s.tx_call_sign() == kAnonymousCall, "FRS: '%s'", qPrintable(s.tx_call_sign()));
-	s.set_call_sign("BOB");
-	CHECK(s.tx_call_sign() == "BOB", "FRS with a call sign");
-	s.service = RadioService::Ham;
-	CHECK(s.tx_call_sign().isEmpty() && s.station_missing() == (QStringList{"call sign", "grid square"}),
-		"ham uses another service's call sign: '%s'", qPrintable(s.tx_call_sign()));
-
-	// Each service keeps its own call sign: setting GMRS leaves ham alone.
-	s.set_call_sign("N0CALL");
-	s.service = RadioService::GMRS;
-	s.set_call_sign("WRXX999");
-	CHECK(s.ham_call_sign == "N0CALL" && s.gmrs_call_sign == "WRXX999" && s.frs_call_sign == "BOB",
-		"call signs mixed: %s %s %s", qPrintable(s.ham_call_sign), qPrintable(s.gmrs_call_sign),
-		qPrintable(s.frs_call_sign));
-	s.save();
-	Settings l = Settings::load();
-	CHECK(l.ham_call_sign == "N0CALL" && l.gmrs_call_sign == "WRXX999" && l.frs_call_sign == "BOB" &&
-		l.service == RadioService::GMRS && l.call_sign() == "WRXX999", "call signs not saved per service");
-
-	// Before 0.1.6 a GMRS call sign overwrote the only one, "callSign":
-	// with no per-service keys yet, it belongs to the saved service.
-	QSettings q;
-	q.remove("gmrsCallSign");
-	q.remove("frsCallSign");
-	q.setValue("callSign", "WRXX123");
-	q.setValue("service", "gmrs");
-	l = Settings::load();
-	CHECK(l.gmrs_call_sign == "WRXX123" && l.ham_call_sign.isEmpty(), "old GMRS call sign not moved: ham '%s' gmrs '%s'",
-		qPrintable(l.ham_call_sign), qPrintable(l.gmrs_call_sign));
-	q.setValue("service", "ham");
-	CHECK(Settings::load().ham_call_sign == "WRXX123", "old ham call sign moved");
-
-	for (RadioService r : {RadioService::GMRS, RadioService::FRS, RadioService::Ham}) {
-		s.service = r;
-		s.save();
-		CHECK(Settings::load().service == r, "service %d not saved", static_cast<int>(r));
-	}
-	q.setValue("service", "bogus");
-	CHECK(Settings::load().service == RadioService::Ham, "unknown service not ham");
-	for (const char *k : {"service", "callSign", "gmrsCallSign", "frsCallSign"})
-		q.remove(k);
-}
-
-void test_dialog_call_signs() {
-	Settings st;
-	st.ham_call_sign = "N0CALL";
-	st.gmrs_call_sign = "WRXX123";
-	SettingsDialog dialog(st, {"Default"}, {"Default"}, "test");
-	QLineEdit *call = nullptr;
-	for (auto *e : dialog.findChildren<QLineEdit *>())
-		if (e->text() == "N0CALL")
-			call = e;
-	QComboBox *service = nullptr;
-	for (auto *c : dialog.findChildren<QComboBox *>())
-		if (c->findText("GMRS") >= 0)
-			service = c;
-	CHECK(call && service, "dialog call sign or service missing");
-	if (!call || !service)
-		return;
-	service->setCurrentIndex(service->findText("GMRS"));
-	CHECK(call->text() == "WRXX123", "GMRS call sign not shown: '%s'", qPrintable(call->text()));
-	QLineEdit *grid = nullptr;
-	for (auto *e : dialog.findChildren<QLineEdit *>())
-		if (e->placeholderText().startsWith("required, e.g. FN31"))
-			grid = e;
-	CHECK(grid && grid->isHidden(), "grid square shown for GMRS");
-	call->setText("WRXX456");
-	service->setCurrentIndex(service->findText("FRS"));
-	CHECK(call->text().isEmpty(), "FRS shows another call sign: '%s'", qPrintable(call->text()));
-	service->setCurrentIndex(service->findText("Amateur radio (ham)"));
-	CHECK(call->text() == "N0CALL", "ham call sign changed: '%s'", qPrintable(call->text()));
-	CHECK(grid && !grid->isHidden(), "grid square hidden for ham");
-	call->setText("N0NEW");
-	Settings out = dialog.settings();
-	CHECK(out.ham_call_sign == "N0NEW" && out.gmrs_call_sign == "WRXX456" && out.frs_call_sign.isEmpty() &&
-		out.service == RadioService::Ham, "dialog result: %s %s '%s'", qPrintable(out.ham_call_sign),
-		qPrintable(out.gmrs_call_sign), qPrintable(out.frs_call_sign));
-}
-
-void test_service_macros() {
-	CHECK(default_macros(RadioService::Ham)[0].label == "CQ", "ham F1");
-	CHECK(default_macros(RadioService::GMRS)[0].label == "Calling" && default_macros(RadioService::FRS)[0].label == "Calling",
-		"GMRS/FRS F1");
-	for (RadioService r : {RadioService::Ham, RadioService::GMRS, RadioService::FRS})
-		CHECK(default_macros(r).size() == kMacroCount, "default macro count");
-	QList<Macro> ham = default_macros(RadioService::Ham);
-	ham[0] = {"Mine", "ham only"};
-	save_macros(ham, RadioService::Ham);
-	QList<Macro> gmrs = default_macros(RadioService::GMRS);
-	gmrs[0] = {"Base", "gmrs only"};
-	save_macros(gmrs, RadioService::GMRS);
-	CHECK(load_macros(RadioService::Ham)[0].text == "ham only" && load_macros(RadioService::GMRS)[0].text == "gmrs only" &&
-		load_macros(RadioService::FRS)[0].label == "Calling", "macros not kept per service");
-	for (const char *k : {"macros", "gmrsMacros", "frsMacros"})
-		QSettings().remove(k);
-}
-
 void test_qso_time_entry() {
 	CHECK(normalize_qso_date("20261128") == "2026-11-28", "date digits");
 	CHECK(normalize_qso_date("2026-11-28") == "2026-11-28", "date kept");
@@ -293,11 +180,11 @@ void test_qso_time_entry() {
 
 void test_station_required() {
 	Settings a;
-	CHECK(a.call_sign().isEmpty() && a.my_grid.isEmpty(), "station not blank by default");
+	CHECK(a.call_sign.isEmpty() && a.my_grid.isEmpty(), "station not blank by default");
 	CHECK(!a.station_complete() && a.station_missing().size() == 2, "blank station can transmit");
-	a.set_call_sign("n0call");
+	a.call_sign = "n0call";
 	a.sanitize();
-	CHECK(a.call_sign() == "N0CALL" && a.station_missing() == QStringList{"grid square"}, "missing: %s",
+	CHECK(a.call_sign == "N0CALL" && a.station_missing() == QStringList{"grid square"}, "missing: %s",
 		qPrintable(a.station_missing().join(", ")));
 	a.my_grid = "FN";
 	a.sanitize();
@@ -307,10 +194,10 @@ void test_station_required() {
 	CHECK(a.station_complete() && a.my_grid == "FN31pr", "complete station locked: '%s'", qPrintable(a.my_grid));
 	a.save();
 	Settings b = Settings::load();
-	CHECK(b.call_sign() == "N0CALL" && b.my_grid == "FN31pr" && b.station_complete(), "station not saved");
+	CHECK(b.call_sign == "N0CALL" && b.my_grid == "FN31pr" && b.station_complete(), "station not saved");
 	// The placeholder of earlier builds is not a call sign.
 	QSettings().setValue("callSign", "ANONYMOUS");
-	CHECK(Settings::load().call_sign().isEmpty(), "ANONYMOUS kept as call sign");
+	CHECK(Settings::load().call_sign.isEmpty(), "ANONYMOUS kept as call sign");
 	QSettings().remove("callSign");
 	QSettings().remove("adif/myGrid");
 }
@@ -331,9 +218,6 @@ int main(int argc, char **argv) {
 	test_ptt_settings();
 	test_station_required();
 	test_qso_time_entry();
-	test_radio_services();
-	test_dialog_call_signs();
-	test_service_macros();
 
 	CHECK(call_sign_from_text("dl1abc") == "DL1ABC", "plain");
 	CHECK(call_sign_from_text("  DL1ABC: ") == "DL1ABC", "punctuation: '%s'", qPrintable(call_sign_from_text("  DL1ABC: ")));
@@ -409,88 +293,6 @@ int main(int argc, char **argv) {
 		CHECK(label, "no locked notice in the station bar");
 		QSettings().setValue("adif/myGrid", "FN31pr");
 	}
-	{
-		// GMRS: call sign only, no QSO logging or bands. FRS: anonymous.
-		auto qso_hidden = [](MainWindow &w) {
-			for (auto *g : w.findChildren<QGroupBox *>())
-				if (g->title().startsWith("QSO"))
-					return g->isHidden();
-			return false;
-		};
-		auto station_text = [](MainWindow &w) {
-			for (auto *l : w.findChildren<QLabel *>())
-				if (l->text().startsWith("My call:"))
-					return l->text();
-			return QString();
-		};
-		// A ham grid square is stored but GMRS and FRS don't use or show it.
-		QSettings().setValue("service", "gmrs");
-		QSettings().setValue("gmrsCallSign", "N0CALL");
-		QSettings().setValue("adif/myGrid", "FN31pr");
-		{
-			MainWindow gmrs;
-			QPushButton *send = button_starting_with(&gmrs, "Transmit");
-			CHECK(send && send->isEnabled(), "GMRS with a call sign locked");
-			CHECK(qso_hidden(gmrs), "QSO box shown for GMRS");
-			CHECK(station_text(gmrs) == "My call: N0CALL", "GMRS station: '%s'", qPrintable(station_text(gmrs)));
-		}
-		QSettings().setValue("service", "frs");
-		{
-			MainWindow frs;
-			QPushButton *send = button_starting_with(&frs, "Transmit");
-			CHECK(send && send->isEnabled(), "FRS without a call sign locked");
-			CHECK(qso_hidden(frs), "QSO box shown for FRS");
-			CHECK(station_text(frs) == "My call: ANONYMOUS", "FRS station: '%s'", qPrintable(station_text(frs)));
-		}
-		QSettings().setValue("service", "ham");
-		QSettings().setValue("callSign", "N0CALL");
-		QSettings().remove("gmrsCallSign");
-		QSettings().setValue("adif/myGrid", "FN31pr");
-		CHECK(!qso_hidden(window), "QSO box hidden for ham");
-	}
-	{
-		// Service dropdown in the main window; channels for FRS and GMRS.
-		QComboBox *service = nullptr, *channel = nullptr, *band = nullptr;
-		for (auto *c : window.findChildren<QComboBox *>()) {
-			if (c->findText("FRS") >= 0 && c->findText("GMRS") >= 0)
-				service = c;
-			else if (c->findData(QString("2m")) >= 0)
-				band = c;
-			else if (c->itemText(0) == "Not set")
-				channel = c; // only "Not set" while the service is ham
-		}
-		CHECK(service && channel && band, "service/channel/band dropdowns missing");
-		if (service && channel && band) {
-			CHECK(!band->isHidden() && channel->isHidden(), "ham shows channels or hides bands");
-			service->setCurrentIndex(service->findText("GMRS"));
-			CHECK(QSettings().value("service").toString() == "gmrs", "service not saved from the main window");
-			QPushButton *f1 = button_starting_with(&window, "F1");
-			CHECK(f1 && f1->text().contains("Calling"), "GMRS macros not loaded: '%s'", f1 ? qPrintable(f1->text()) : "");
-			CHECK(band->isHidden() && !channel->isHidden(), "GMRS shows bands or hides channels");
-			CHECK(channel->count() == 31, "GMRS channels: %d", channel->count());
-			channel->setCurrentIndex(channel->findData(QString("20R")));
-			CHECK(QSettings().value("adif/gmrsChannel").toString() == "20R", "channel not saved");
-			CHECK(channel->itemData(channel->currentIndex(), Qt::ToolTipRole).toString().contains("transmit 467.6750"),
-				"repeater tip: %s", qPrintable(channel->itemData(channel->currentIndex(), Qt::ToolTipRole).toString()));
-			service->setCurrentIndex(service->findText("FRS"));
-			CHECK(channel->count() == 23 && channel->currentIndex() == 0, "FRS channels: %d, current %d",
-				channel->count(), channel->currentIndex());
-			CHECK(QSettings().value("adif/gmrsChannel").toString() == "20R", "GMRS channel lost on FRS");
-			channel->setCurrentIndex(channel->findData(QString("3")));
-			CHECK(QSettings().value("adif/frsChannel").toString() == "3", "FRS channel not saved");
-			// Each service keeps its own channel.
-			service->setCurrentIndex(service->findText("GMRS"));
-			CHECK(channel->currentData().toString() == "20R", "GMRS channel not restored: '%s'",
-				qPrintable(channel->currentData().toString()));
-			service->setCurrentIndex(service->findText("FRS"));
-			CHECK(channel->currentData().toString() == "3", "FRS channel not restored");
-			service->setCurrentIndex(service->findText("Amateur radio (ham)"));
-			CHECK(!band->isHidden() && channel->isHidden() && !qso_hidden_main(window), "back to ham");
-			f1 = button_starting_with(&window, "F1");
-			CHECK(f1 && f1->text().contains("CQ"), "ham macros not back: '%s'", f1 ? qPrintable(f1->text()) : "");
-		}
-	}
-
 	{
 		QLabel *indicator = nullptr;
 		for (auto *l : window.findChildren<QLabel *>())
@@ -649,40 +451,13 @@ int main(int argc, char **argv) {
 		}
 	}
 
-	// Optionally also save the settings dialog for each radio service, as
-	// <prefix>-ham.png, <prefix>-gmrs.png and <prefix>-frs.png.
+	// Optionally also save the settings dialog as a second screenshot.
 	if (argc > 2) {
-		for (auto [service, name] : {std::pair{RadioService::Ham, "ham"}, {RadioService::GMRS, "gmrs"},
-				 {RadioService::FRS, "frs"}}) {
-			Settings st = Settings::load();
-			st.service = service;
-			if (service == RadioService::GMRS)
-				st.set_call_sign("WRXX123");
-			SettingsDialog dialog(st, {"Default"}, {"Default"}, "test");
-			dialog.resize(560, 760);
-			dialog.show();
-			QApplication::processEvents();
-			QString path = QString::fromLocal8Bit(argv[2]) + '-' + name + ".png";
-			CHECK(dialog.grab().save(path), "cannot save %s", qPrintable(path));
-		}
-		// And the main window for GMRS and FRS, as <prefix>-main-gmrs.png etc.
-		QComboBox *service = nullptr, *channel = nullptr;
-		for (auto *c : window.findChildren<QComboBox *>()) {
-			if (c->findText("FRS") >= 0)
-				service = c;
-			else if (c->itemText(0) == "Not set" && c->findData(QString("2m")) < 0)
-				channel = c;
-		}
-		if (service && channel) {
-			for (auto [name, ch] : {std::pair{"GMRS", "20R"}, {"FRS", "3"}}) {
-				service->setCurrentIndex(service->findText(name));
-				channel->setCurrentIndex(channel->findData(QString(ch)));
-				QApplication::processEvents();
-				QString path = QString::fromLocal8Bit(argv[2]) + "-main-" + QString(name).toLower() + ".png";
-				CHECK(window.grab().save(path), "cannot save %s", qPrintable(path));
-			}
-			service->setCurrentIndex(service->findText("Amateur radio (ham)"));
-		}
+		SettingsDialog dialog(Settings::load(), {"Default"}, {"Default"}, "test");
+		dialog.resize(560, 760);
+		dialog.show();
+		QApplication::processEvents();
+		CHECK(dialog.grab().save(QString::fromLocal8Bit(argv[2])), "cannot save %s", argv[2]);
 	}
 
 	if (argc > 1) {

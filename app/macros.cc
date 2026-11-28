@@ -79,52 +79,26 @@ MacroResult expand_macro(const QString &text, const MacroContext &ctx) {
 	return r;
 }
 
-namespace {
-
-QString macro_key(RadioService service) {
-	switch (service) {
-		case RadioService::GMRS: return "gmrsMacros";
-		case RadioService::FRS: return "frsMacros";
-		case RadioService::Ham: break;
-	}
-	return "macros";
-}
-
-}
-
-QList<Macro> default_macros(RadioService service) {
-	QList<Macro> m;
-	if (service == RadioService::Ham) {
-		m = {
-			{"CQ", "CQ CQ CQ de <MYCALL> <MYCALL> pse k<TX>"},
-			{"Answer", "<CALL> de <MYCALL> "},
-			{"Report", "<CALL> de <MYCALL>: copied you fine at <UTC>, grid <MYGRID4>. "},
-			{"73", "<CALL> de <MYCALL>: thanks, 73!<TX>"},
-			{"Ping", "<PING>"},
-			{"QRZ?", "QRZ? de <MYCALL> k<TX>"},
-		};
-	} else {
-		m = {
-			{"Calling", "Anyone on frequency? This is <MYCALL><TX>"},
-			{"Answer", "<CALL>, this is <MYCALL>. "},
-			{"Time", "<CALL>, this is <MYCALL>: it is <TIME> here. "},
-			{"Thanks", "<CALL>, this is <MYCALL>: thanks, clear.<TX>"},
-			{"Ping", "<PING>"},
-			{"Again?", "<CALL>, say again please.<TX>"},
-		};
-	}
+QList<Macro> default_macros() {
+	QList<Macro> m = {
+		{"CQ", "CQ CQ CQ de <MYCALL> <MYCALL> pse k<TX>"},
+		{"Answer", "<CALL> de <MYCALL> "},
+		{"Report", "<CALL> de <MYCALL>: copied you fine at <UTC>, grid <MYGRID4>. "},
+		{"73", "<CALL> de <MYCALL>: thanks, 73!<TX>"},
+		{"Ping", "<PING>"},
+		{"QRZ?", "QRZ? de <MYCALL> k<TX>"},
+	};
 	while (m.size() < kMacroCount)
 		m.append(Macro{});
 	return m;
 }
 
-QList<Macro> load_macros(RadioService service) {
+QList<Macro> load_macros() {
 	QSettings s;
-	QString key = macro_key(service);
-	if (!s.contains(key + "/size"))
-		return default_macros(service);
+	if (!s.contains("macros/size"))
+		return default_macros();
 	QList<Macro> m;
-	int n = s.beginReadArray(key);
+	int n = s.beginReadArray("macros");
 	for (int i = 0; i < n && i < kMacroCount; ++i) {
 		s.setArrayIndex(i);
 		m.append(Macro{s.value("label").toString(), s.value("text").toString()});
@@ -135,9 +109,9 @@ QList<Macro> load_macros(RadioService service) {
 	return m;
 }
 
-void save_macros(const QList<Macro> &macros, RadioService service) {
+void save_macros(const QList<Macro> &macros) {
 	QSettings s;
-	s.beginWriteArray(macro_key(service), macros.size());
+	s.beginWriteArray("macros", macros.size());
 	for (int i = 0; i < macros.size(); ++i) {
 		s.setArrayIndex(i);
 		s.setValue("label", macros[i].label);

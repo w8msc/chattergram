@@ -8,10 +8,7 @@ import 'chat_screen.dart';
 import 'native.dart';
 import 'settings.dart';
 
-const appVersion = String.fromEnvironment(
-  'CHATTERGRAM_VERSION',
-  defaultValue: 'dev',
-);
+export 'version.dart';
 
 // Teal and amber from the app icon.
 const _seed = Color(0xFF125E6E);

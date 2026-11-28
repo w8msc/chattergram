@@ -48,22 +48,4 @@ const std::vector<BandPresets> &band_plan(BandPlan plan);
 // Presets for one band, or nullptr if the plan has none for it.
 const BandPresets *band_presets(BandPlan plan, const std::string &band);
 
-// FRS and GMRS channels (US, 47 CFR Part 95: FRS 95.563/95.567, GMRS
-// 95.1763/95.1767). Channels 1-22 are shared by both services; GMRS adds
-// repeater channels 15R-22R, which listen on channel 15-22 and transmit
-// 5 MHz higher.
-enum class PersonalRadioService { FRS, GMRS };
-
-struct RadioChannel {
-	std::string name; // "1".."22", "15R".."22R"
-	double mhz;       // receive frequency, and transmit on simplex channels
-	double tx_mhz;    // transmit frequency (differs on repeater channels)
-	double max_watts; // effective radiated power limit
-};
-
-const std::vector<RadioChannel> &service_channels(PersonalRadioService service);
-
-// The channel with this name, or nullptr.
-const RadioChannel *find_channel(PersonalRadioService service, const std::string &name);
-
 }

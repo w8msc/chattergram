@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
 import 'macros.dart';
-import 'settings.dart';
 
 class MacrosScreen extends StatefulWidget {
   const MacrosScreen({super.key, required this.state, this.editIndex});
@@ -47,10 +46,7 @@ class _MacrosScreenState extends State<MacrosScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Restore default macros?'),
-        content: Text(
-          'Replaces all twelve ${widget.state.settings.service.long} macros with the defaults. '
-          "The other services' macros are kept.",
-        ),
+        content: const Text('Replaces all twelve macros with the defaults.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -65,9 +61,7 @@ class _MacrosScreenState extends State<MacrosScreen> {
     );
     if (ok != true) return;
     final s = widget.state.settings;
-    setState(
-      () => s.macros = defaultMacros(ham: s.service == RadioService.ham),
-    );
+    setState(() => s.macros = defaultMacros());
     await widget.state.saveSettings();
   }
 

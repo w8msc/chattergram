@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'macros.dart';
 import 'native.dart';
 import 'settings.dart';
+import 'version.dart';
 
 enum MessageKind { received, sent, info }
 
@@ -50,38 +51,106 @@ String messageLogLine(ChatMessage m) {
 class AppState extends ChangeNotifier {
   AppState(this.settings, this.engine) {
     _subscription = engine.events.listen(_onEvent);
-    // Drop a stored channel the service doesn't have.
-    for (final r in [RadioService.gmrs, RadioService.frs]) {
-      final names = channelsFor(r).map((c) => c.name);
-      if (!names.contains(settings.channels[r])) settings.channels[r] = '';
-    }
   }
 
-  /// The FRS or GMRS channel list; empty for ham, which uses bands.
-  List<RadioChannel> channelsFor(RadioService r) => r == RadioService.ham
-      ? const []
-      : engine.channels(gmrs: r == RadioService.gmrs);
+  // ---- Ham: band and frequency (main screen), QSO logging (ADIF) ----
 
-  List<RadioChannel> get channels => channelsFor(settings.service);
+  /// Presets of the ham band plan chosen in Settings.
+  List<FrequencyPreset> get presets =>
+      engine.bandPresets(iaru: settings.iaruPlan);
 
-  /// The selected channel of the current service, or null.
-  RadioChannel? get currentChannel {
-    for (final c in channels) {
-      if (c.name == settings.channel) return c;
-    }
-    return null;
-  }
+  /// Bands of the plan, lowest first.
+  List<String> get bands => [
+    for (final p in presets)
+      if (p == presets.firstWhere((q) => q.band == p.band)) p.band,
+  ];
 
-  Future<void> setChannel(RadioChannel c) async {
-    settings.channel = c.name;
+  /// Sets the band (and frequency, if given) logged as BAND and FREQ.
+  Future<void> setBandAndFrequency(
+    String band,
+    double mhz, {
+    String? mode,
+  }) async {
+    settings
+      ..band = band
+      ..freqMhz = mhz;
     await settings.save();
-    final service = settings.service.short;
-    String f(double mhz) => mhz.toStringAsFixed(4);
     setStatus(
-      c.repeater
-          ? 'Set your radio to $service repeater channel ${c.name}: receive ${f(c.mhz)}, transmit ${f(c.txMhz)} MHz'
-          : 'Set your radio to $service channel ${c.name} (${f(c.mhz)} MHz)',
+      mhz > 0
+          ? 'Set your radio to ${mhz.toStringAsFixed(3)} MHz${mode == null ? '' : ' $mode'}'
+          : band.isEmpty
+          ? 'No band set'
+          : 'Band: $band',
     );
+  }
+
+  /// The QSO being worked (ham): start and end time in UTC, filled in as
+  /// messages are exchanged with [otherCall], like the desktop's QSO row.
+  DateTime? qsoStart, qsoEnd;
+  String rstSent = '', rstRcvd = '', theirGrid = '';
+
+  void touchQso() {
+    if (otherCall.isEmpty) return;
+    final now = DateTime.now().toUtc();
+    qsoStart ??= now;
+    qsoEnd = now;
+    notifyListeners();
+  }
+
+  void clearQso() {
+    qsoStart = qsoEnd = null;
+    rstSent = rstRcvd = theirGrid = '';
+    otherCall = '';
+    notifyListeners();
+  }
+
+  Future<File> adifFile() async {
+    final dir = await getApplicationDocumentsDirectory();
+    return File('${dir.path}/chattergram.adif');
+  }
+
+  /// Writes the QSO to the ADIF log and clears it. Returns null, or why it
+  /// could not be logged.
+  Future<String?> logQso({
+    required String call,
+    required DateTime start, // UTC
+    required DateTime end, // UTC
+    String rstSent = '',
+    String rstRcvd = '',
+    String grid = '',
+  }) async {
+    if (!validCallSign(call)) return "Enter the other station's call sign";
+    if (grid.isNotEmpty && !validTheirGrid(grid)) {
+      return 'Their grid square needs 2, 4 or 6 characters, e.g. JO62qm';
+    }
+    // A QSO running past midnight UTC ends on the next day.
+    if (end.isBefore(start)) end = end.add(const Duration(days: 1));
+    final file = await adifFile();
+    final error = engine.adifAppend(
+      file.path,
+      AdifRecord(
+        call: call,
+        stationCallsign: settings.callSign,
+        timeOn: start,
+        timeOff: end,
+        band: settings.band,
+        freqMhz: settings.freqMhz,
+        myGrid: settings.grid,
+        grid: grid.isEmpty ? '' : normalizeGrid(grid),
+        rstSent: rstSent.trim(),
+        rstRcvd: rstRcvd.trim(),
+      ),
+      appVersion,
+    );
+    if (error != null) return 'ADIF log: $error';
+    String hm(DateTime t) =>
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final d = start.toIso8601String().substring(0, 10);
+    final span = '$d ${hm(start)}-${hm(end)} UTC';
+    _log(MessageKind.info, call, 'QSO logged, $span');
+    setStatus('Logged QSO with $call, $span');
+    clearQso();
+    return null;
   }
 
   static const queueGap = Duration(milliseconds: 750);
@@ -126,18 +195,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Switches the radio service; its own call sign and macros take effect.
-  Future<void> setService(RadioService service) async {
-    if (service == settings.service) return;
-    settings.service = service;
-    await settings.save();
-    setStatus(
-      settings.stationComplete
-          ? 'Radio service: ${service.long}'
-          : 'Transmit locked: ${service.long} needs your ${settings.stationMissing.join(' and ')}',
-    );
-  }
-
   Future<void> saveSettings() async {
     await settings.save();
     notifyListeners();
@@ -178,7 +235,7 @@ class AppState extends ChangeNotifier {
       final info = parts.length == 1
           ? 'Transmitted'
           : 'Transmitted (${i + 1}/${parts.length})';
-      _queue.add(_Outgoing(parts[i], settings.txCallSign, info));
+      _queue.add(_Outgoing(parts[i], settings.callSign, info));
     }
     _kick();
     return true;
@@ -186,7 +243,7 @@ class AppState extends ChangeNotifier {
 
   void sendPing() {
     if (!_canTransmit()) return;
-    _queue.add(_Outgoing(const [], settings.txCallSign, 'Sent ping'));
+    _queue.add(_Outgoing(const [], settings.callSign, 'Sent ping'));
     _kick();
   }
 
@@ -221,6 +278,8 @@ class AppState extends ChangeNotifier {
       o.info,
       utf8.decode(o.payload, allowMalformed: true),
     );
+    // Our own messages to the other station move the QSO end time.
+    if (o.payload.isNotEmpty && o.call == settings.callSign) touchQso();
     // Set right away so a second tap can't race the engine's confirmation.
     transmitting = true;
     if (!engine.transmit(
@@ -243,8 +302,8 @@ class AppState extends ChangeNotifier {
     final r = expandMacro(
       m.text,
       MacroContext(
-        myCall: settings.txCallSign,
-        myGrid: settings.stationGrid, // ham only
+        myCall: settings.callSign,
+        myGrid: settings.grid, // ham only
         theirCall: otherCall,
         lastMessage: lastMessage,
       ),
@@ -301,9 +360,10 @@ class AppState extends ChangeNotifier {
     String from() =>
         'From ${e.callSign} · mode ${e.mode} · CFO ${e.cfo.toStringAsFixed(1)} Hz';
     void heard() {
-      if (otherCall.isEmpty && e.callSign != settings.txCallSign) {
+      if (otherCall.isEmpty && e.callSign != settings.callSign) {
         otherCall = e.callSign;
       }
+      if (e.callSign == otherCall) touchQso();
     }
 
     switch (e.type) {

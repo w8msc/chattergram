@@ -1,5 +1,5 @@
 /*
-Preferences: call sign, transmit, receive and repeater settings
+Preferences: call sign, transmit, receive and PTT settings
 */
 
 #include "settings_dialog.hh"
@@ -88,7 +88,6 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	QVBoxLayout *station_page = page(tr("Station && Log"));
 	QVBoxLayout *audio_page = page(tr("Audio"));
 	QVBoxLayout *ptt_page = page(tr("PTT"));
-	QVBoxLayout *repeater_page = page(tr("Repeater"));
 	QVBoxLayout *appearance_page = page(tr("Appearance"));
 	{
 		auto *box = new QGroupBox(tr("Appearance"), this);
@@ -104,23 +103,16 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	}
 
 	auto *station = new QGroupBox(tr("Station"), this);
-	station_form = new QFormLayout(station);
-	service = new QComboBox(station);
-	for (RadioService r : {RadioService::Ham, RadioService::GMRS, RadioService::FRS})
-		service->addItem(radio_service_name(r), static_cast<int>(r));
-	service->setCurrentIndex(service->findData(static_cast<int>(s.service)));
-	service->setToolTip(tr("Ham needs your call sign and grid square and offers QSO logging. "
-		"GMRS needs your call sign. FRS needs nothing; without a call sign messages are sent as ANONYMOUS."));
-	station_form->addRow(tr("Radio service:"), service);
-	calls = s;
-	shown_service = s.service;
-	call_sign = new QLineEdit(s.call_sign(), station);
+	auto *station_form = new QFormLayout(station);
+	call_sign = new QLineEdit(s.call_sign, station);
+	call_sign->setPlaceholderText(tr("required, up to 9 letters and digits"));
 	call_sign->setValidator(new QRegularExpressionValidator(QRegularExpression("[A-Za-z0-9 ]{0,9}"), call_sign));
 	force_upper_case(call_sign);
 	station_form->addRow(tr("Call sign:"), call_sign);
 	my_grid = new QLineEdit(s.my_grid, station);
 	my_grid->setValidator(new QRegularExpressionValidator(
 		QRegularExpression("([A-Ra-r]{2}([0-9]{2}([A-Xa-x]{2}([0-9]{2})?)?)?)?"), my_grid));
+	my_grid->setPlaceholderText(tr("required, e.g. FN31 or JO62qm"));
 	station_form->addRow(tr("Grid square:"), my_grid);
 	station_hint = new QLabel(station);
 	station_hint->setWordWrap(true);
@@ -243,28 +235,7 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 		update();
 	}
 
-	auto *rep = new QGroupBox(tr("Repeater"), this);
-	auto *rep_form = new QFormLayout(rep);
-	repeater = new QCheckBox(tr("Retransmit every received message"), rep);
-	repeater->setChecked(s.repeater);
-	rep_form->addRow(QString(), repeater);
-	repeater_delay = choice_combo({{tr("No delay"), 0}, {tr("1 second"), 1}, {tr("2 seconds"), 2},
-		{tr("4 seconds"), 4}, {tr("8 seconds"), 8}}, s.repeater_delay, rep);
-	rep_form->addRow(tr("Delay:"), repeater_delay);
-	repeater_debounce = choice_combo({{tr("Allow bouncing"), 0}, {tr("¼ minute"), 15}, {tr("½ minute"), 30},
-		{tr("1 minute"), 60}, {tr("2 minutes"), 120}}, s.repeater_debounce, rep);
-	repeater_debounce->setToolTip(tr("Ignore identical messages heard again within this time."));
-	rep_form->addRow(tr("Debounce:"), repeater_debounce);
-	auto toggle = [this](bool on) {
-		repeater_delay->setEnabled(on);
-		repeater_debounce->setEnabled(on);
-	};
-	connect(repeater, &QCheckBox::toggled, this, toggle);
-	toggle(s.repeater);
-	repeater_page->addWidget(rep);
-	repeater_page->addStretch(1);
-
-	auto *logbox = adif_box = new QGroupBox(tr("ADIF Log"), this);
+	auto *logbox = new QGroupBox(tr("ADIF Log"), this);
 	auto *log_form = new QFormLayout(logbox);
 	auto *path_row = new QHBoxLayout;
 	adif_path = new QLineEdit(s.adif_path, logbox);
@@ -353,56 +324,27 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 	// Both may be left empty so other settings can still be saved, but
 	// transmitting stays locked until they are filled in.
-	// What is required depends on the radio service. Empty fields may be
-	// saved (transmitting then stays locked); half-typed ones may not.
 	auto validate = [this, buttons] {
-		Settings t;
-		t.service = static_cast<RadioService>(service->currentData().toInt());
-		t.set_call_sign(call_sign->text().trimmed());
-		t.my_grid = my_grid->text();
-		bool call_ok = t.call_sign().isEmpty() || validate_call_sign(t.call_sign().toStdString()).empty();
-		// The grid square is ham only; the hidden field keeps the ham value.
-		bool grid_ok = t.service != RadioService::Ham || t.my_grid.isEmpty() || valid_station_grid(t.my_grid);
-		buttons->button(QDialogButtonBox::Ok)->setEnabled(call_ok && grid_ok);
-
-		bool ham = t.service == RadioService::Ham;
-		bool frs = t.service == RadioService::FRS;
-		call_sign->setPlaceholderText(frs ? tr("optional; sent as %1 if empty").arg(kAnonymousCall)
-			: tr("required, up to 9 letters and digits"));
-		my_grid->setPlaceholderText(tr("required, e.g. FN31 or JO62qm"));
-		// The grid square, bands and the ADIF log are for ham only.
-		station_form->setRowVisible(my_grid, ham);
-		station_form->setRowVisible(band_plan, ham);
-		adif_box->setVisible(ham);
-
-		QStringList missing = t.station_missing();
-		if (missing.isEmpty()) {
-			QString text = tr("Transmitting is unlocked.");
-			if (t.tx_call_sign() == kAnonymousCall)
-				text += ' ' + tr("Messages are sent as %1.").arg(kAnonymousCall);
-			station_hint->setText(text);
+		QString call = call_sign->text().trimmed();
+		QString grid = my_grid->text();
+		bool call_ok = validate_call_sign(call.toStdString()).empty();
+		bool grid_ok = valid_station_grid(grid);
+		buttons->button(QDialogButtonBox::Ok)->setEnabled((call.isEmpty() || call_ok) && (grid.isEmpty() || grid_ok));
+		if (call_ok && grid_ok) {
+			station_hint->setText(tr("Transmitting is unlocked."));
 			station_hint->setStyleSheet(QString());
 		} else {
-			station_hint->setText(ham ? tr("Your call sign and grid square (4 or 6 characters) are required "
-					"before ChatterGram will transmit on ham bands.")
-				: tr("Your call sign is required before ChatterGram will transmit on GMRS."));
+			station_hint->setText(tr("Your call sign and grid square (4 or 6 characters) are required "
+				"before ChatterGram will transmit."));
 			station_hint->setStyleSheet(QStringLiteral("QLabel { color: #c62828; }"));
 		}
 	};
-	// Show the call sign of the chosen service, keeping what was typed for
-	// the previous one.
-	connect(service, &QComboBox::currentIndexChanged, this, [this] {
-		calls.call_sign_for(shown_service) = call_sign->text().trimmed().toUpper();
-		shown_service = static_cast<RadioService>(service->currentData().toInt());
-		call_sign->setText(calls.call_sign_for(shown_service));
-	});
-	connect(service, &QComboBox::currentIndexChanged, this, validate);
 	connect(call_sign, &QLineEdit::textChanged, this, validate);
 	connect(my_grid, &QLineEdit::textChanged, this, validate);
 	validate();
-	if (base.service != RadioService::FRS && !validate_call_sign(base.call_sign().toStdString()).empty())
+	if (!validate_call_sign(call_sign->text().trimmed().toStdString()).empty())
 		call_sign->setFocus();
-	else if (base.service == RadioService::Ham && !valid_station_grid(base.my_grid))
+	else if (!valid_station_grid(my_grid->text()))
 		my_grid->setFocus();
 
 	connect(out_rate, &QComboBox::currentIndexChanged, this, &SettingsDialog::updateCarrierRange);
@@ -450,10 +392,7 @@ QString SettingsDialog::pttPort() const {
 
 Settings SettingsDialog::settings() const {
 	Settings s = base;
-	s.ham_call_sign = calls.ham_call_sign;
-	s.gmrs_call_sign = calls.gmrs_call_sign;
-	s.frs_call_sign = calls.frs_call_sign;
-	s.call_sign_for(shown_service) = call_sign->text().trimmed().toUpper();
+	s.call_sign = call_sign->text().trimmed().toUpper();
 	s.output.device = out_device->currentData().toString();
 	s.output.rate = out_rate->currentData().toInt();
 	s.output.channel = static_cast<Channel>(out_channel->currentData().toInt());
@@ -469,11 +408,7 @@ Settings SettingsDialog::settings() const {
 	s.ptt.gpio = ptt_gpio->value();
 	s.ptt.lead_ms = ptt_lead->value();
 	s.ptt.tail_ms = ptt_tail->value();
-	s.repeater = repeater->isChecked();
-	s.repeater_delay = repeater_delay->currentData().toInt();
-	s.repeater_debounce = repeater_debounce->currentData().toInt();
 	s.my_grid = my_grid->text();
-	s.service = static_cast<RadioService>(service->currentData().toInt());
 	s.band_plan = static_cast<BandPlan>(band_plan->currentData().toInt());
 	s.appearance = static_cast<Appearance>(appearance->currentData().toInt());
 	s.adif_log_messages = adif_log_messages->isChecked();

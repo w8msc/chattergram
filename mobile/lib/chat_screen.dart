@@ -9,7 +9,8 @@ import 'package:share_plus/share_plus.dart';
 
 import 'app_state.dart';
 import 'macros_screen.dart';
-import 'main.dart' show appVersion;
+import 'qso_sheet.dart';
+import 'version.dart';
 import 'native.dart';
 import 'settings.dart';
 import 'settings_screen.dart';
@@ -134,101 +135,164 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  /// Bottom sheet to switch the radio service (or open the station settings).
-  Future<void> _pickService() async {
-    const what = {
-      RadioService.ham: 'Call sign and grid square required.',
-      RadioService.gmrs: 'Call sign required.',
-      RadioService.frs:
-          'Nothing required; without a call sign: $anonymousCall.',
-    };
-    final choice = await showModalBottomSheet<Object>(
+  Future<void> _logQso() async {
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Radio service',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-            for (final r in RadioService.values)
-              ListTile(
-                leading: Icon(
-                  r == state.settings.service
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                ),
-                title: Text(r.long),
-                subtitle: Text(what[r]!),
-                onTap: () => Navigator.pop(context, r),
-              ),
-            const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.settings),
-              title: const Text('Station settings…'),
-              onTap: () => Navigator.pop(context, 'settings'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => QsoSheet(state: state),
     );
-    if (choice is RadioService) {
-      await state.setService(choice);
-    } else if (choice == 'settings') {
-      await _openSettings();
-    }
   }
 
-  /// Bottom sheet listing the FRS or GMRS channels.
-  Future<void> _pickChannel() async {
-    final service = state.settings.service;
-    String f(double mhz) => mhz.toStringAsFixed(4);
-    String watts(double w) => w < 1 ? '0.5 W' : '${w.round()} W';
-    final choice = await showModalBottomSheet<RadioChannel>(
+  Future<void> _shareAdif() async {
+    final f = await state.adifFile();
+    if (!await f.exists()) {
+      state.setStatus('The ADIF log is empty: log a QSO first');
+      return;
+    }
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(f.path, mimeType: 'text/plain')],
+        subject: 'ChatterGram ADIF log',
+      ),
+    );
+  }
+
+  /// Bottom sheet with the ham band plan: bands, their FM and USB presets,
+  /// another frequency, or no band.
+  Future<void> _pickBand() async {
+    var band =
+        state.settings.band.isNotEmpty &&
+            state.bands.contains(state.settings.band)
+        ? state.settings.band
+        : (state.bands.contains('2m') ? '2m' : state.bands.first);
+    await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (context) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.6,
-        maxChildSize: 0.9,
-        builder: (context, scroll) => ListView(
-          controller: scroll,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                '${service.short} channel',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-            for (final c in state.channels)
-              ListTile(
-                leading: CircleAvatar(child: Text(c.name)),
-                title: Text('${f(c.mhz)} MHz'),
-                subtitle: Text(
-                  c.repeater
-                      ? 'Repeater: transmit ${f(c.txMhz)} MHz, up to ${watts(c.maxWatts)}'
-                      : 'Up to ${watts(c.maxWatts)}',
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) {
+          final presets = state.presets.where((p) => p.band == band).toList();
+          final s = state.settings;
+          Future<void> choose(String b, double mhz, [String? mode]) async {
+            Navigator.pop(sheet);
+            await state.setBandAndFrequency(b, mhz, mode: mode);
+          }
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.6,
+            maxChildSize: 0.9,
+            builder: (sheet, scroll) => ListView(
+              controller: scroll,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Text(
+                    'Band (${s.iaruPlan ? 'IARU Region 1' : 'US (ARRL)'} band plan)',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
-                trailing: c.name == state.settings.channel
-                    ? const Icon(Icons.check)
-                    : null,
-                onTap: () => Navigator.pop(context, c),
-              ),
-          ],
-        ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final b in state.bands)
+                        ChoiceChip(
+                          label: Text(b),
+                          selected: b == band,
+                          onSelected: (_) => setSheet(() => band = b),
+                        ),
+                    ],
+                  ),
+                ),
+                for (final p in presets)
+                  ListTile(
+                    leading: Icon(
+                      p.usb ? Icons.graphic_eq : Icons.settings_input_antenna,
+                    ),
+                    title: Text('${p.mhz.toStringAsFixed(3)} MHz ${p.mode}'),
+                    subtitle: Text(p.usb ? 'USB dial frequency' : 'FM channel'),
+                    trailing:
+                        s.band == p.band && (s.freqMhz - p.mhz).abs() < 1e-6
+                        ? const Icon(Icons.check)
+                        : null,
+                    onTap: () => choose(p.band, p.mhz, p.mode),
+                  ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.edit),
+                  title: const Text('Other frequency…'),
+                  onTap: () async {
+                    final mhz = await _askFrequency();
+                    if (mhz == null || !sheet.mounted) return;
+                    await choose(state.engine.adifBand(mhz), mhz);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.block),
+                  title: const Text('No band'),
+                  subtitle: const Text('BAND and FREQ are left out of the log'),
+                  onTap: () => choose('', 0),
+                ),
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Presets sit in data and digital segments of the band plan, clear of calling '
+                    'frequencies, APRS and beacons. Local band plans take precedence.',
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
-    if (choice != null) await state.setChannel(choice);
+  }
+
+  Future<double?> _askFrequency() async {
+    final c = TextEditingController(
+      text: state.settings.freqMhz > 0
+          ? state.settings.freqMhz.toStringAsFixed(3)
+          : '',
+    );
+    final result = await showDialog<double>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Frequency'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp('[0-9.]')),
+          ],
+          decoration: const InputDecoration(
+            suffixText: 'MHz',
+            hintText: 'e.g. 145.530',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final v = double.tryParse(c.text);
+              Navigator.pop(
+                dialog,
+                v != null && v > 0 && v < 300000 ? v : null,
+              );
+            },
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    c.dispose();
+    return result;
   }
 
   /// Stops transmitting, releases the microphone and closes the app.
@@ -332,33 +396,21 @@ class _ChatScreenState extends State<ChatScreen> {
         final locked = !state.settings.stationComplete;
         return Scaffold(
           appBar: AppBar(
-            // Tapping the title picks the radio service.
+            // Tapping the title opens the station settings.
             title: InkWell(
-              onTap: _pickService,
+              onTap: _openSettings,
               borderRadius: BorderRadius.circular(8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text('ChatterGram'),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          locked
-                              ? '${state.settings.service.short} · transmit locked – set ${state.settings.stationMissing.join(' & ')}'
-                              : _stationLine(state.settings),
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: locked ? scheme.error : null),
-                        ),
-                      ),
-                      Icon(
-                        Icons.arrow_drop_down,
-                        size: 18,
-                        color: locked ? scheme.error : null,
-                      ),
-                    ],
+                  Text(
+                    locked
+                        ? 'Transmit locked – tap to set ${state.settings.stationMissing.join(' & ')}'
+                        : '${state.settings.callSign} · ${state.settings.grid}',
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: locked ? scheme.error : null),
                   ),
                 ],
               ),
@@ -382,8 +434,8 @@ class _ChatScreenState extends State<ChatScreen> {
                       state.sendPing();
                     case 'share':
                       _shareLog();
-                    case 'clear':
-                      _confirmClear();
+                    case 'adif':
+                      _shareAdif();
                     case 'quit':
                       _quit();
                     case 'about':
@@ -398,18 +450,27 @@ class _ChatScreenState extends State<ChatScreen> {
                       );
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'settings', child: Text('Settings')),
-                  PopupMenuItem(value: 'macros', child: Text('Edit macros')),
-                  PopupMenuItem(value: 'ping', child: Text('Send ping')),
-                  PopupMenuItem(
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'settings',
+                    child: Text('Settings'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'macros',
+                    child: Text('Edit macros'),
+                  ),
+                  const PopupMenuItem(value: 'ping', child: Text('Send ping')),
+                  const PopupMenuItem(
                     value: 'share',
                     child: Text('Share message log'),
                   ),
-                  PopupMenuItem(value: 'clear', child: Text('Clear messages')),
-                  PopupMenuItem(value: 'about', child: Text('About')),
-                  PopupMenuDivider(),
-                  PopupMenuItem(value: 'quit', child: Text('Quit')),
+                  const PopupMenuItem(
+                    value: 'adif',
+                    child: Text('Share ADIF log'),
+                  ),
+                  const PopupMenuItem(value: 'about', child: Text('About')),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem(value: 'quit', child: Text('Quit')),
                 ],
               ),
             ],
@@ -429,7 +490,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 _OtherStationBar(
                   state: state,
                   onEdit: _editOtherCall,
-                  onChannel: _pickChannel,
+                  onBand: _pickBand,
+                  onLog: _logQso,
                 ),
                 Expanded(
                   child: _MessageList(
@@ -437,19 +499,34 @@ class _ChatScreenState extends State<ChatScreen> {
                     onLongPress: _messageActions,
                   ),
                 ),
-                if (state.status.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 2,
-                    ),
-                    child: Text(
-                      state.status,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                // Status on the left, Clear on the right: always here,
+                // between the messages and the macros (like the desktop's
+                // Clear Received).
+                Padding(
+                  padding: const EdgeInsets.only(left: 12, right: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          state.status,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                        label: const Text('Clear'),
+                        onPressed: state.messages.isEmpty
+                            ? null
+                            : _confirmClear,
+                      ),
+                    ],
                   ),
+                ),
                 _MacroBar(state: state, onRun: _runMacro, onEdit: _editMacros),
                 _ComposeBar(
                   state: state,
@@ -468,11 +545,12 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
-/// "N0CALL · FN31pr" for ham, "GMRS · WRXX123" or "FRS · ANONYMOUS" otherwise
-/// (the grid square is ham only).
-String _stationLine(Settings s) {
-  if (s.service == RadioService.ham) return '${s.callSign} · ${s.grid}';
-  return '${s.service.short} · ${s.txCallSign}';
+/// "2m · 145.530 ▾", "2m ▾" or "Band ▾".
+String _bandLabel(AppState state) {
+  final s = state.settings;
+  if (s.band.isEmpty && s.freqMhz <= 0) return 'Band ▾';
+  final f = s.freqMhz > 0 ? s.freqMhz.toStringAsFixed(3) : '';
+  return '${[s.band, f].where((x) => x.isNotEmpty).join(' · ')} ▾';
 }
 
 class _TxIndicator extends StatelessWidget {
@@ -523,12 +601,14 @@ class _OtherStationBar extends StatelessWidget {
   const _OtherStationBar({
     required this.state,
     required this.onEdit,
-    required this.onChannel,
+    required this.onBand,
+    required this.onLog,
   });
 
   final AppState state;
   final VoidCallback onEdit;
-  final VoidCallback onChannel;
+  final VoidCallback onBand;
+  final VoidCallback onLog;
 
   @override
   Widget build(BuildContext context) {
@@ -547,33 +627,38 @@ class _OtherStationBar extends StatelessWidget {
                 child: Text(
                   has
                       ? 'Working ${state.otherCall}'
-                      // Short when the channel button shares the row.
-                      : state.channels.isNotEmpty
-                      ? 'No other station'
-                      : 'No other station – tap a message or here',
+                      // Short: the band and Log buttons share the row.
+                      : 'No other station',
                   style: TextStyle(fontWeight: has ? FontWeight.bold : null),
                 ),
               ),
               if (has)
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  tooltip: 'Clear',
+                  tooltip: 'Clear other station',
                   icon: const Icon(Icons.close, size: 18),
                   onPressed: () => state.setOtherCall(''),
                 ),
-              // FRS and GMRS: the channel the radio is on.
-              if (state.channels.isNotEmpty)
-                ActionChip(
-                  visualDensity: VisualDensity.compact,
-                  avatar: const Icon(Icons.radio, size: 16),
-                  label: Text(
-                    state.currentChannel == null
-                        ? 'Channel ▾'
-                        : 'Ch ${state.currentChannel!.name} ▾',
-                  ),
-                  tooltip: 'Choose the ${state.settings.service.short} channel',
-                  onPressed: onChannel,
+              // Band and frequency, and the QSO log.
+              ActionChip(
+                visualDensity: VisualDensity.compact,
+                avatar: const Icon(Icons.radio, size: 16),
+                label: Text(_bandLabel(state)),
+                tooltip: 'Band and frequency (BAND and FREQ in the log)',
+                onPressed: onBand,
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: state.qsoStart == null
+                    ? 'Log QSO'
+                    : 'Log QSO (since ${state.qsoStart!.toIso8601String().substring(11, 16)} UTC)',
+                icon: Badge(
+                  isLabelVisible: state.qsoStart != null,
+                  smallSize: 8,
+                  child: const Icon(Icons.edit_note),
                 ),
+                onPressed: onLog,
+              ),
             ],
           ),
         ),

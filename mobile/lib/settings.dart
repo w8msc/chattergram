@@ -18,6 +18,40 @@ final _gridPattern = RegExp(
 bool validCallSign(String call) =>
     _callPattern.hasMatch(call) && call.trim().isNotEmpty;
 
+/// Tidies a typed QSO date as the desktop does: "20261128" -> "2026-11-28".
+/// Anything without 8 digits is returned trimmed, so it can be flagged.
+String normalizeQsoDate(String text) {
+  final d = text.replaceAll(RegExp('[^0-9]'), '');
+  if (d.length != 8) return text.trim();
+  return '${d.substring(0, 4)}-${d.substring(4, 6)}-${d.substring(6, 8)}';
+}
+
+/// "1430" -> "14:30:00", "143005" -> "14:30:05"; otherwise trimmed.
+String normalizeQsoTime(String text) {
+  var d = text.replaceAll(RegExp('[^0-9]'), '');
+  if (d.length == 4) d += '00';
+  if (d.length != 6) return text.trim();
+  return '${d.substring(0, 2)}:${d.substring(2, 4)}:${d.substring(4, 6)}';
+}
+
+/// UTC date and time from normalized fields, or null if not a real time.
+DateTime? parseQsoTime(String date, String time) {
+  final m = RegExp(r'^(\d{4})-(\d\d)-(\d\d)$').firstMatch(date);
+  final t = RegExp(r'^(\d\d):(\d\d):(\d\d)$').firstMatch(time);
+  if (m == null || t == null) return null;
+  final v = [for (var i = 1; i <= 3; ++i) int.parse(m.group(i)!)];
+  final w = [for (var i = 1; i <= 3; ++i) int.parse(t.group(i)!)];
+  if (w[0] > 23 || w[1] > 59 || w[2] > 59) return null;
+  final r = DateTime.utc(v[0], v[1], v[2], w[0], w[1], w[2]);
+  // DateTime rolls 2026-02-30 over to March; reject that.
+  if (r.month != v[1] || r.day != v[2]) return null;
+  return r;
+}
+
+/// The other station's grid square in the QSO log: 2, 4 or 6 characters.
+bool validTheirGrid(String grid) =>
+    grid.length <= 6 && _gridPattern.hasMatch(grid);
+
 /// A grid square good enough to transmit with: 4, 6 or 8 characters.
 bool validStationGrid(String grid) =>
     grid.length >= 4 && _gridPattern.hasMatch(grid);
@@ -63,126 +97,51 @@ const noiseChoices = <int, String>{
   22: '4 s',
 };
 
-/// Which radio service the station transmits on; decides what must be set
-/// before transmitting (as in the desktop app).
-enum RadioService {
-  ham('Ham', 'Amateur radio'),
-  gmrs('GMRS', 'GMRS'),
-  frs('FRS', 'FRS');
-
-  const RadioService(this.short, this.long);
-  final String short;
-  final String long;
-}
-
-/// Sent in the header by FRS stations without a call sign.
-const anonymousCall = 'ANONYMOUS';
-
-/// Where each service's macros are stored; 'macros' is ham's, as before.
-String _macroKey(RadioService r) => switch (r) {
-  RadioService.ham => 'macros',
-  RadioService.gmrs => 'gmrsMacros',
-  RadioService.frs => 'frsMacros',
-};
-
 class Settings {
-  RadioService service = RadioService.ham;
-
-  /// The station's call sign per service, since the licences differ (a ham
-  /// call, a GMRS call). Empty = none; FRS then sends ANONYMOUS.
-  final Map<RadioService, String> callSigns = {
-    for (final r in RadioService.values) r: '',
-  };
-
-  /// The call sign of the selected service.
-  String get callSign => callSigns[service]!;
-  set callSign(String call) => callSigns[service] = call;
+  String callSign = '';
   String grid = '';
   int carrier = 1500;
   int noiseSymbols = 6;
   bool fancyHeader = false;
+  List<Macro> macros = defaultMacros();
 
-  /// Each service has its own macros.
-  final Map<RadioService, List<Macro>> macroSets = {
-    for (final r in RadioService.values)
-      r: defaultMacros(ham: r == RadioService.ham),
-  };
+  /// Band plan (US/ARRL or IARU Region 1), band and dial frequency for the
+  /// main screen's presets and the ADIF log's BAND and FREQ.
+  bool iaruPlan = false;
+  String band = ''; // ADIF band, e.g. "2m"; empty = not set
+  double freqMhz = 0; // 0 = not set
 
-  /// The macros of the selected service.
-  List<Macro> get macros => macroSets[service]!;
-  set macros(List<Macro> m) => macroSets[service] = m;
-
-  /// FRS and GMRS channel, kept per service, e.g. '15R'; empty = not set.
-  final Map<RadioService, String> channels = {
-    RadioService.gmrs: '',
-    RadioService.frs: '',
-  };
-
-  /// The channel of the selected service ('' for ham, which uses bands).
-  String get channel => channels[service] ?? '';
-  set channel(String name) {
-    if (service != RadioService.ham) channels[service] = name;
-  }
-
-  /// The grid square, which only ham uses (macros, display).
-  String get stationGrid => service == RadioService.ham ? grid : '';
-
-  /// Ham: call sign and grid square; GMRS: call sign; FRS: nothing.
   List<String> get stationMissing => [
-    if (service != RadioService.frs && !validCallSign(callSign)) 'call sign',
-    if (service == RadioService.ham && !validStationGrid(grid)) 'grid square',
+    if (!validCallSign(callSign)) 'call sign',
+    if (!validStationGrid(grid)) 'grid square',
   ];
-
-  /// The call sign sent in the header: the station's own, or ANONYMOUS for
-  /// an FRS station without one.
-  String get txCallSign => callSign.isEmpty && service == RadioService.frs
-      ? anonymousCall
-      : callSign;
 
   bool get stationComplete => stationMissing.isEmpty;
 
   static Future<Settings> load() async {
     final p = await SharedPreferences.getInstance();
+    // Ham only. The GMRS/FRS settings of 0.1.4-0.1.14 ('service',
+    // 'gmrsCallSign', 'gmrsMacros', ...) are left untouched and ignored.
     final s = Settings()
-      ..service = RadioService.values.firstWhere(
-        (r) => r.name == p.getString('service'),
-        orElse: () => RadioService.ham,
-      )
+      ..callSign = (p.getString('callSign') ?? '').trim().toUpperCase()
       ..grid = normalizeGrid(p.getString('grid') ?? '')
       ..carrier = p.getInt('carrier') ?? 1500
       ..noiseSymbols = p.getInt('noiseSymbols') ?? 6
-      ..fancyHeader = p.getBool('fancyHeader') ?? false;
-    // 'callSign' is the ham call (the only one before 0.1.6). Until then a
-    // GMRS or FRS call overwrote it, so a store from then whose service is
-    // GMRS or FRS holds that service's call: move it there.
-    final keys = {
-      RadioService.ham: 'callSign',
-      RadioService.gmrs: 'gmrsCallSign',
-      RadioService.frs: 'frsCallSign',
-    };
-    for (final r in RadioService.values) {
-      s.callSigns[r] = (p.getString(keys[r]!) ?? '').trim().toUpperCase();
-    }
-    if (!p.containsKey('gmrsCallSign') &&
-        !p.containsKey('frsCallSign') &&
-        s.service != RadioService.ham) {
-      s.callSigns[s.service] = s.callSigns[RadioService.ham]!;
-      s.callSigns[RadioService.ham] = '';
-    }
-    // Empty means no call sign (FRS then sends ANONYMOUS).
-    for (final r in RadioService.values) {
-      final c = s.callSigns[r]!;
-      if (!validCallSign(c) || c == anonymousCall) s.callSigns[r] = '';
+      ..fancyHeader = p.getBool('fancyHeader') ?? false
+      ..iaruPlan = p.getString('bandPlan') == 'IARU_R1'
+      ..band = p.getString('band') ?? ''
+      ..freqMhz = p.getDouble('radioFrequency') ?? 0;
+    // "ANONYMOUS" was Rattlegram's placeholder, not a call sign.
+    if (!validCallSign(s.callSign) || s.callSign == 'ANONYMOUS') {
+      s.callSign = '';
     }
     if (s.grid.isNotEmpty && !_gridPattern.hasMatch(s.grid)) s.grid = '';
-    s.channels[RadioService.gmrs] = p.getString('gmrsChannel') ?? '';
-    s.channels[RadioService.frs] = p.getString('frsChannel') ?? '';
+    if (s.freqMhz < 0 || s.freqMhz > 300000) s.freqMhz = 0;
     if (s.carrier < 1000 || s.carrier > 3000) s.carrier = 1500;
     s.carrier -= s.carrier % 50;
     if (!noiseChoices.containsKey(s.noiseSymbols)) s.noiseSymbols = 6;
-    for (final r in RadioService.values) {
-      final m = p.getString(_macroKey(r));
-      if (m == null) continue;
+    final m = p.getString('macros');
+    if (m != null) {
       try {
         final list = [
           for (final j in jsonDecode(m) as List)
@@ -191,7 +150,7 @@ class Settings {
         while (list.length < macroCount) {
           list.add(const Macro());
         }
-        s.macroSets[r] = list.take(macroCount).toList();
+        s.macros = list.take(macroCount).toList();
       } on FormatException {
         // keep the defaults
       }
@@ -201,21 +160,17 @@ class Settings {
 
   Future<void> save() async {
     final p = await SharedPreferences.getInstance();
-    await p.setString('service', service.name);
-    await p.setString('callSign', callSigns[RadioService.ham]!);
-    await p.setString('gmrsCallSign', callSigns[RadioService.gmrs]!);
-    await p.setString('frsCallSign', callSigns[RadioService.frs]!);
+    await p.setString('callSign', callSign);
     await p.setString('grid', grid);
-    await p.setString('gmrsChannel', channels[RadioService.gmrs]!);
-    await p.setString('frsChannel', channels[RadioService.frs]!);
+    await p.setString('bandPlan', iaruPlan ? 'IARU_R1' : 'US');
+    await p.setString('band', band);
+    await p.setDouble('radioFrequency', freqMhz);
     await p.setInt('carrier', carrier);
     await p.setInt('noiseSymbols', noiseSymbols);
     await p.setBool('fancyHeader', fancyHeader);
-    for (final r in RadioService.values) {
-      await p.setString(
-        _macroKey(r),
-        jsonEncode([for (final m in macroSets[r]!) m.toJson()]),
-      );
-    }
+    await p.setString(
+      'macros',
+      jsonEncode([for (final m in macros) m.toJson()]),
+    );
   }
 }

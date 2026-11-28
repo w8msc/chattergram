@@ -6,30 +6,11 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:chattergram/native.dart';
-import 'package:chattergram/settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   const path = '../build-ffi/libchattergram_ffi.so';
   final missing = !File(path).existsSync();
-
-  test('FRS and GMRS channels', () {
-    final engine = ModemEngine(library: DynamicLibrary.open(path));
-    final frs = engine.channels(gmrs: false);
-    final gmrs = engine.channels(gmrs: true);
-    expect(frs.length, 22);
-    expect(gmrs.length, 30);
-    expect(frs.first.name, '1');
-    expect(frs.first.mhz, closeTo(462.5625, 1e-6));
-    expect(frs[7].mhz, closeTo(467.5625, 1e-6));
-    expect(frs[7].maxWatts, 0.5);
-    expect(frs.any((c) => c.repeater), isFalse);
-    final r20 = gmrs.firstWhere((c) => c.name == '20R');
-    expect(r20.repeater, isTrue);
-    expect(r20.mhz, closeTo(462.675, 1e-6));
-    expect(r20.txMhz, closeTo(467.675, 1e-6));
-    expect(r20.maxWatts, 50);
-  }, skip: missing ? 'build $path first' : false);
 
   test('split matches the desktop rules', () {
     final engine = ModemEngine(library: DynamicLibrary.open(path));
@@ -38,16 +19,74 @@ void main() {
     expect(parts.first.length, lessThanOrEqualTo(payloadMax));
   }, skip: missing ? 'build $path first' : false);
 
-  test('each service keeps its own channel', () {
-    final s = Settings()..service = RadioService.gmrs;
-    s.channel = '20R';
-    s.service = RadioService.frs;
-    expect(s.channel, '');
-    s.channel = '3';
-    s.service = RadioService.gmrs;
-    expect(s.channel, '20R');
-    s.service = RadioService.ham;
-    s.channel = '5';
-    expect(s.channel, '', reason: 'ham uses bands, not channels');
-  });
+  test('ham band plans', () {
+    final engine = ModemEngine(library: DynamicLibrary.open(path));
+    final us = engine.bandPresets(iaru: false);
+    final r1 = engine.bandPresets(iaru: true);
+    expect(us.length, 70);
+    expect(r1.length, 60);
+    final us2m = us.where((p) => p.band == '2m').toList();
+    expect(us2m.length, 10);
+    expect(us2m.first.usb, isFalse);
+    expect(us2m.last.usb, isTrue);
+    expect(
+      us.any((p) => p.band == '4m'),
+      isFalse,
+      reason: '4m is not a US band',
+    );
+    expect(r1.any((p) => p.band == '1.25m'), isFalse);
+    expect(engine.adifBand(145.53), '2m');
+    expect(engine.adifBand(446.05), '70cm');
+    expect(engine.adifBand(462.5625), '', reason: 'GMRS is no ham band');
+  }, skip: missing ? 'build $path first' : false);
+
+  test('ADIF record', () {
+    final engine = ModemEngine(library: DynamicLibrary.open(path));
+    final dir = Directory.systemTemp.createTempSync('chattergram_test');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = '${dir.path}/test.adif';
+    final error = engine.adifAppend(
+      file,
+      AdifRecord(
+        call: 'DL1ABC',
+        stationCallsign: 'N0CALL',
+        timeOn: DateTime.utc(2026, 11, 28, 14, 2, 30),
+        timeOff: DateTime.utc(2026, 11, 28, 14, 7),
+        band: '2m',
+        freqMhz: 145.53,
+        myGrid: 'FN31pr',
+        grid: 'JO62qm',
+        rstSent: '59',
+        rstRcvd: '57',
+      ),
+      'test',
+    );
+    expect(error, isNull);
+    final text = File(file).readAsStringSync();
+    for (final field in [
+      '<ADIF_VER:5>3.1.8',
+      '<CALL:6>DL1ABC',
+      '<QSO_DATE:8>20261128',
+      '<TIME_ON:6>140230',
+      '<TIME_OFF:6>140700',
+      '<MODE:4>OFDM',
+      '<BAND:2>2m',
+      '<STATION_CALLSIGN:6>N0CALL',
+      '<GRIDSQUARE:6>JO62qm',
+      '<MY_GRIDSQUARE:6>FN31pr',
+      '<RST_SENT:2>59',
+      '<RST_RCVD:2>57',
+      '<EOR>',
+    ]) {
+      expect(text, contains(field));
+    }
+    expect(
+      engine.adifAppend(
+        '',
+        AdifRecord(call: '', stationCallsign: '', timeOn: DateTime.now()),
+        'test',
+      ),
+      isNotNull,
+    );
+  }, skip: missing ? 'build $path first' : false);
 }

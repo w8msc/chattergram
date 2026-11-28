@@ -108,8 +108,6 @@ private:
 
 	MacroContext macroContext() const;
 
-	void repeat(const Event &event);
-
 	void setOtherStation(const QString &call);
 
 	void openSettings();
@@ -142,16 +140,11 @@ private:
 
 	void rebuildPresetCombo();
 
-	// Refill the FRS/GMRS channel dropdown for the current service.
-	void rebuildChannelCombo();
 
-	// Switch the radio service from the main window's dropdown.
-	void setService(RadioService service);
 
 	void updateTxIndicator();
 
-	// Enables transmitting only once the radio service's requirements are
-	// met, and shows QSO logging and bands only for ham.
+	// Enables transmitting only once call sign and grid square are set.
 	void updateTransmitLock();
 
 	// False (with a status message) while transmitting is locked.
@@ -169,12 +162,6 @@ private:
 	QLabel *budget;
 	QLineEdit *other_call;
 	QLabel *my_call;
-	QLabel *band_label;
-	QWidget *qso_box;
-	QAction *log_qso_action, *show_adif_action;
-	QComboBox *service_combo;
-	QComboBox *channel_combo;
-	QLabel *channel_label;
 	QComboBox *band_combo;
 	QComboBox *preset_combo;
 	QLineEdit *qso_date, *qso_start, *qso_end;
@@ -197,14 +184,6 @@ private:
 
 	QList<Outgoing> queue;
 	bool is_transmitting = false;
-	int repeats_pending = 0;
-
-	struct Repeated {
-		QDateTime time;
-		QString call;
-		QByteArray payload;
-	};
-	QList<Repeated> repeated;
 };
 
 }

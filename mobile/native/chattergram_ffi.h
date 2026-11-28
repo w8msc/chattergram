@@ -79,19 +79,34 @@ CG_EXPORT int32_t cg_spectrogram(uint32_t *pixels, uint64_t *serial);
 // `max` (start, length) byte ranges and returns how many there are.
 CG_EXPORT int32_t cg_split(const uint8_t *text, int32_t len, int32_t *starts, int32_t *lengths, int32_t max);
 
-// FRS and GMRS channels (US), from core/band_plans.
-enum { CG_SERVICE_FRS = 0, CG_SERVICE_GMRS = 1 };
+// Appends one QSO to an ADIF (ADI) log with the desktop app's writer
+// (core/adif), creating the file with a header if needed. Times are UTC
+// seconds since 1970; time_off 0 = not written. Empty strings and
+// freq_mhz 0 leave fields out. Returns 0, or -1 with a message in `error`.
+CG_EXPORT int32_t cg_adif_append(const char *path, const char *call, const char *station_callsign,
+	int64_t time_on, int64_t time_off, const char *band, double freq_mhz, const char *my_gridsquare,
+	const char *gridsquare, const char *rst_sent, const char *rst_rcvd, const char *comment,
+	const char *program_version, char *error, int32_t error_size);
+
+// Ham band plan presets (core/band_plans): 0 = US (ARRL), 1 = IARU Region 1.
+enum { CG_PLAN_US = 0, CG_PLAN_IARU_R1 = 1 };
 
 typedef struct {
-	char name[8];     // "1".."22", "15R".."22R"
-	double mhz;       // receive frequency, and transmit on simplex channels
-	double tx_mhz;    // transmit frequency (differs on repeater channels)
-	double max_watts; // power limit
-} cg_channel;
+	char band[8];  // ADIF band, e.g. "2m"
+	double mhz;    // FM channel or USB dial frequency
+	int32_t usb;   // 0 = FM, 1 = USB
+} cg_preset;
 
-// Copies up to `max` channels of the service into `out` and returns how
-// many the service has.
-CG_EXPORT int32_t cg_channels(int32_t service, cg_channel *out, int32_t max);
+// Copies up to `max` presets of the plan into `out`, bands lowest first and
+// FM before USB within a band, and returns how many there are.
+CG_EXPORT int32_t cg_band_presets(int32_t plan, cg_preset *out, int32_t max);
+
+// The ADIF VHF/UHF band names, lowest first, separated by spaces, e.g.
+// "6m 4m 2m ...". Returns the length written (without the NUL).
+CG_EXPORT int32_t cg_adif_bands(char *out, int32_t size);
+
+// The ADIF band of a frequency, e.g. "2m" for 145.5; empty if outside.
+CG_EXPORT int32_t cg_adif_band(double mhz, char *out, int32_t size);
 
 // 1 if the call sign can be transmitted.
 CG_EXPORT int32_t cg_valid_call(const char *call_sign);

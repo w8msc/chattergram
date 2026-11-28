@@ -127,11 +127,58 @@ class _Lib {
               int,
             )
           >('cg_split'),
-      channels = l
+      adifAppend = l
           .lookupFunction<
-            Int32 Function(Int32, Pointer<_CgChannel>, Int32),
-            int Function(int, Pointer<_CgChannel>, int)
-          >('cg_channels');
+            Int32 Function(
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Int64,
+              Int64,
+              Pointer<Utf8>,
+              Double,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Uint8>,
+              Int32,
+            ),
+            int Function(
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              int,
+              int,
+              Pointer<Utf8>,
+              double,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Uint8>,
+              int,
+            )
+          >('cg_adif_append'),
+      adifBands = l
+          .lookupFunction<
+            Int32 Function(Pointer<Uint8>, Int32),
+            int Function(Pointer<Uint8>, int)
+          >('cg_adif_bands'),
+      adifBand = l
+          .lookupFunction<
+            Int32 Function(Double, Pointer<Uint8>, Int32),
+            int Function(double, Pointer<Uint8>, int)
+          >('cg_adif_band'),
+      bandPresets = l
+          .lookupFunction<
+            Int32 Function(Int32, Pointer<_CgPreset>, Int32),
+            int Function(int, Pointer<_CgPreset>, int)
+          >('cg_band_presets');
 
   final int Function(int) start;
   final void Function() stop;
@@ -142,30 +189,76 @@ class _Lib {
   final int Function(Pointer<Uint32>, Pointer<Uint64>) spectrogram;
   final int Function(Pointer<Uint8>, int, Pointer<Int32>, Pointer<Int32>, int)
   split;
-  final int Function(int, Pointer<_CgChannel>, int) channels;
+  final int Function(
+    Pointer<Utf8>,
+    Pointer<Utf8>,
+    Pointer<Utf8>,
+    int,
+    int,
+    Pointer<Utf8>,
+    double,
+    Pointer<Utf8>,
+    Pointer<Utf8>,
+    Pointer<Utf8>,
+    Pointer<Utf8>,
+    Pointer<Utf8>,
+    Pointer<Utf8>,
+    Pointer<Uint8>,
+    int,
+  )
+  adifAppend;
+  final int Function(Pointer<Uint8>, int) adifBands;
+  final int Function(double, Pointer<Uint8>, int) adifBand;
+  final int Function(int, Pointer<_CgPreset>, int) bandPresets;
 }
 
-final class _CgChannel extends Struct {
+final class _CgPreset extends Struct {
   @Array(8)
-  external Array<Uint8> name;
+  external Array<Uint8> band;
   @Double()
   external double mhz;
-  @Double()
-  external double txMhz;
-  @Double()
-  external double maxWatts;
+  @Int32()
+  external int usb;
 }
 
-/// An FRS or GMRS channel (US), as in the desktop app's Channel dropdown.
-class RadioChannel {
-  const RadioChannel(this.name, this.mhz, this.txMhz, this.maxWatts);
+/// A ham frequency preset from the desktop app's band plans.
+class FrequencyPreset {
+  const FrequencyPreset(this.band, this.mhz, this.usb);
 
-  final String name; // "1".."22", "15R".."22R"
-  final double mhz; // receive, and transmit on simplex channels
-  final double txMhz; // transmit (differs on repeater channels)
-  final double maxWatts;
+  final String band; // ADIF band, e.g. "2m"
+  final double mhz; // FM channel or USB dial frequency
+  final bool usb;
 
-  bool get repeater => txMhz != mhz;
+  String get mode => usb ? 'USB' : 'FM';
+}
+
+/// One QSO for the ADIF log (ham), as the desktop app writes it.
+class AdifRecord {
+  AdifRecord({
+    required this.call,
+    required this.stationCallsign,
+    required this.timeOn,
+    this.timeOff,
+    this.band = '',
+    this.freqMhz = 0,
+    this.myGrid = '',
+    this.grid = '',
+    this.rstSent = '',
+    this.rstRcvd = '',
+    this.comment = '',
+  });
+
+  final String call;
+  final String stationCallsign;
+  final DateTime timeOn; // UTC
+  final DateTime? timeOff;
+  final String band; // ADIF band, e.g. "2m"; empty = from freqMhz
+  final double freqMhz; // 0 = unknown
+  final String myGrid;
+  final String grid;
+  final String rstSent;
+  final String rstRcvd;
+  final String comment;
 }
 
 /// The native engine. Events are polled every 20 ms and delivered on [events].
@@ -229,28 +322,89 @@ class ModemEngine {
 
   void abort() => _lib.abort();
 
-  final _channelCache = <bool, List<RadioChannel>>{};
+  /// Appends [r] to the ADIF log at [path] (created with a header if new).
+  /// Returns null, or the reason it failed.
+  String? adifAppend(String path, AdifRecord r, String programVersion) {
+    final allocated = <Pointer<Utf8>>[];
+    Pointer<Utf8> s(String v) {
+      final p = v.toNativeUtf8();
+      allocated.add(p);
+      return p;
+    }
 
-  /// FRS channels 1-22, or for [gmrs] also the repeater channels 15R-22R.
-  List<RadioChannel> channels({required bool gmrs}) =>
-      _channelCache.putIfAbsent(gmrs, () {
-        const max = 64;
-        final out = calloc<_CgChannel>(max);
+    final error = calloc<Uint8>(256);
+    try {
+      final rc = _lib.adifAppend(
+        s(path),
+        s(r.call),
+        s(r.stationCallsign),
+        r.timeOn.toUtc().millisecondsSinceEpoch ~/ 1000,
+        r.timeOff == null
+            ? 0
+            : r.timeOff!.toUtc().millisecondsSinceEpoch ~/ 1000,
+        s(r.band),
+        r.freqMhz,
+        s(r.myGrid),
+        s(r.grid),
+        s(r.rstSent),
+        s(r.rstRcvd),
+        s(r.comment),
+        s(programVersion),
+        error,
+        256,
+      );
+      return rc == 0 ? null : error.cast<Utf8>().toDartString();
+    } finally {
+      allocated.forEach(calloc.free);
+      calloc.free(error);
+    }
+  }
+
+  /// ADIF VHF/UHF band names, lowest first, e.g. ["8m", "6m", ..., "2m"].
+  late final List<String> adifBands = () {
+    final out = calloc<Uint8>(512);
+    try {
+      _lib.adifBands(out, 512);
+      return out.cast<Utf8>().toDartString().split(' ');
+    } finally {
+      calloc.free(out);
+    }
+  }();
+
+  /// The ADIF band a frequency is in, e.g. "2m" for 145.5; '' if none.
+  String adifBand(double mhz) {
+    final out = calloc<Uint8>(16);
+    try {
+      _lib.adifBand(mhz, out, 16);
+      return out.cast<Utf8>().toDartString();
+    } finally {
+      calloc.free(out);
+    }
+  }
+
+  final _presetCache = <bool, List<FrequencyPreset>>{};
+
+  /// Presets of the US (ARRL) or, with [iaru], the IARU Region 1 band plan:
+  /// bands lowest first, FM before USB.
+  List<FrequencyPreset> bandPresets({required bool iaru}) =>
+      _presetCache.putIfAbsent(iaru, () {
+        const max = 256;
+        final out = calloc<_CgPreset>(max);
         try {
-          final n = _lib.channels(gmrs ? 1 : 0, out, max);
+          final n = _lib.bandPresets(iaru ? 1 : 0, out, max);
           return [
             for (var i = 0; i < n && i < max; ++i)
-              RadioChannel(
-                _cString(out[i].name, 8),
+              FrequencyPreset(
+                _cString(out[i].band, 8),
                 out[i].mhz,
-                out[i].txMhz,
-                out[i].maxWatts,
+                out[i].usb != 0,
               ),
           ];
         } finally {
           calloc.free(out);
         }
       });
+
 
   /// Splits text into transmissions of at most [payloadMax] bytes, as the
   /// desktop app does: after a newline, else at a space, never inside a

@@ -22,5 +22,6 @@ cp mobile/build/app/outputs/flutter-apk/app-release.apk "$apk"
 echo "Built $apk"
 
 if [ "$1" = install ]; then
-	"$ANDROID_HOME/platform-tools/adb" install -r "$apk"
+	# -d: the phone on USB, even while an emulator is running.
+	"$ANDROID_HOME/platform-tools/adb" -d install -r "$apk"
 fi
