@@ -128,7 +128,7 @@ struct LogEntry {
 	QDateTime time;
 	Kind kind = Kind::Info;
 	QString call;
-	QString info;  // "Received", "Transmitted", "Got ping", ...
+	QString info;  // "Received", "Transmitted", "Received ping", ...
 	QString text;  // message body, empty for info lines
 };
 

@@ -90,8 +90,8 @@ void test_message_log() {
 	CHECK(line == "2026-11-27 21:30:05Z  DL1ABC  Received: line one\n    line two\n", "line '%s'", qPrintable(line));
 	LogEntry ping;
 	ping.time = e.time;
-	ping.info = "Got ping";
-	CHECK(message_log_line(ping) == "2026-11-27 21:30:05Z  -  Got ping\n", "info line '%s'",
+	ping.info = "Received ping";
+	CHECK(message_log_line(ping) == "2026-11-27 21:30:05Z  -  Received ping\n", "info line '%s'",
 		qPrintable(message_log_line(ping)));
 
 	QDir("message_log_test").removeRecursively();

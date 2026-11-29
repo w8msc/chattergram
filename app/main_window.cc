@@ -992,7 +992,7 @@ void MainWindow::onEvent(const Event &ev) {
 		case Event::Type::Ping:
 			from();
 			heard();
-			log(LogEntry::Kind::Info, call, tr("Got ping"));
+			log(LogEntry::Kind::Info, call, tr("Received ping"));
 			logAdif(call, tr("RX: ping"));
 			break;
 		case Event::Type::Sync:

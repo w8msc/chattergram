@@ -21,7 +21,7 @@ class ChatMessage {
 
   final MessageKind kind;
   final String call;
-  final String info; // "Received", "Transmitted (1/2)", "Got ping", ...
+  final String info; // "Received", "Transmitted (1/2)", "Received ping", ...
   final String text;
   final DateTime time;
 }
@@ -332,7 +332,7 @@ class AppState extends ChangeNotifier {
         'Transmitted',
         'CQ CQ CQ de N0CALL N0CALL pse k',
       ),
-      ChatMessage(MessageKind.info, 'DL1ABC', 'Got ping'),
+      ChatMessage(MessageKind.info, 'DL1ABC', 'Received ping'),
       ChatMessage(
         MessageKind.received,
         'DL1ABC',
@@ -396,7 +396,7 @@ class AppState extends ChangeNotifier {
       case EngineEventType.ping:
         setStatus(from());
         heard();
-        _log(MessageKind.info, e.callSign, 'Got ping');
+        _log(MessageKind.info, e.callSign, 'Received ping');
       case EngineEventType.heapError:
         setStatus('Not enough memory');
       case EngineEventType.decodeFailed:
