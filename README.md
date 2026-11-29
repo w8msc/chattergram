@@ -25,6 +25,15 @@ downloaded at configure time (pinned by hash).
     open build/app/ChatterGram.app      # macOS
     build/app/chattergram                # Linux
 
+To package a macOS app for other Macs (Qt included, as a .dmg in
+`build-macos/`), run `tools/build-macos.sh`, or `tools/build-macos.sh install`
+to also copy it to `/Applications`. The script prints the oldest macOS the
+package runs on. Homebrew's libraries need about the macOS they were installed
+on; for older or Intel Macs point `QT_DIR` at Qt from qt.io (with
+`ARCHS="arm64;x86_64"` for both processors). Without a Developer ID the app is
+signed ad hoc, so other Macs block the first start: open it once, then choose
+System Settings → Privacy & Security → Open Anyway.
+
 To add ChatterGram to the Linux desktop menu without root, install into
 your home folder (`~/.local/bin` must be on your `PATH`):
 

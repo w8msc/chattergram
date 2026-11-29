@@ -12,6 +12,11 @@ if(_version_failed OR NOT _version MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
 	set(_version 0.1.0)
 	set(CHATTERGRAM_VERSION_STRING 0.1.0)
 endif()
+# Oldest macOS the code is built for (ignored elsewhere). Without it, builds
+# would only run on the build machine's macOS version or later.
+if(NOT CMAKE_SYSTEM_NAME OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+	set(CMAKE_OSX_DEPLOYMENT_TARGET 14.4 CACHE STRING "Minimum macOS version")
+endif()
 project(chattergram VERSION ${_version} LANGUAGES C CXX)
 
 # The compiled-in version string lives in a generated header that is

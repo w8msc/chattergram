@@ -41,8 +41,8 @@ if(APPLE)
 	foreach(size 16 32 128 256)
 		math(EXPR size2 "${size} * 2")
 		list(APPEND _icon_cmds
-			COMMAND sips -z ${size} ${size} "${_icon_png}" --out "${_iconset}/icon_${size}x${size}.png" >/dev/null
-			COMMAND sips -z ${size2} ${size2} "${_icon_png}" --out "${_iconset}/icon_${size}x${size}@2x.png" >/dev/null)
+			COMMAND sips -z ${size} ${size} "${_icon_png}" --out "${_iconset}/icon_${size}x${size}.png"
+			COMMAND sips -z ${size2} ${size2} "${_icon_png}" --out "${_iconset}/icon_${size}x${size}@2x.png")
 	endforeach()
 	add_custom_command(OUTPUT "${_icns}"
 		COMMAND ${CMAKE_COMMAND} -E make_directory "${_iconset}"
