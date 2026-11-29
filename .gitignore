@@ -1,2 +1,7 @@
 build*/
 .DS_Store
+
+# Signing keys: never commit these.
+*.keystore
+*.jks
+key.properties

@@ -9,7 +9,8 @@ import 'package:chattergram/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  const path = '../build-ffi/libchattergram_ffi.so';
+  final ext = Platform.isMacOS ? 'dylib' : 'so';
+  final path = '../build-ffi/libchattergram_ffi.$ext';
   final missing = !File(path).existsSync();
 
   test('split matches the desktop rules', () {

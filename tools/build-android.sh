@@ -8,7 +8,13 @@
 #   tools/build-android.sh install    # build and install with adb
 set -e
 cd "$(dirname "$0")/.."
-export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk}
+# Android Studio's default SDK folder differs between macOS and Linux.
+if [ "$(uname)" = Darwin ]; then
+	sdk=$HOME/Library/Android/sdk
+else
+	sdk=$HOME/Android/Sdk
+fi
+export ANDROID_HOME=${ANDROID_HOME:-$sdk}
 
 # e.g. 0.1.18 (or 0.1.19-dev with uncommitted changes) and versionCode 10018,
 # which grows with every commit.
