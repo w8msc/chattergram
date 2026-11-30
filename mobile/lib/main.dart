@@ -28,12 +28,23 @@ class ChatterGramApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'ChatterGram',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: _seed, brightness: Brightness.light),
-      darkTheme: ThemeData(colorSchemeSeed: _seed, brightness: Brightness.dark),
-      home: _Startup(state: state),
+    return ValueListenableBuilder<Appearance>(
+      valueListenable: state.appearance,
+      builder: (context, appearance, _) => MaterialApp(
+        title: 'ChatterGram',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(colorSchemeSeed: _seed, brightness: Brightness.light),
+        darkTheme: ThemeData(
+          colorSchemeSeed: _seed,
+          brightness: Brightness.dark,
+        ),
+        themeMode: switch (appearance) {
+          Appearance.system => ThemeMode.system,
+          Appearance.light => ThemeMode.light,
+          Appearance.dark => ThemeMode.dark,
+        },
+        home: _Startup(state: state),
+      ),
     );
   }
 }

@@ -112,7 +112,8 @@ insert text; `<CLEAR>` empties the transmit pane first, `<TX>` transmits it,
 Settings → Appearance switches between the system's light/dark mode, Light
 and Dark. Where the desktop ignores the request (some Linux desktops), or
 with Qt older than 6.8, the app falls back to Qt's Fusion style with a
-matching palette.
+matching palette. The Android app has the same three choices at the bottom of
+its Settings screen.
 
 ### Bands and frequency presets
 

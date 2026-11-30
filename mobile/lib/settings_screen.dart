@@ -1,4 +1,5 @@
-// Settings: station (required before transmitting) and transmitter.
+// Settings: station (required before transmitting), transmitter and
+// appearance.
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +30,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late int _carrier = widget.state.settings.carrier;
   late int _noise = widget.state.settings.noiseSymbols;
   late bool _fancy = widget.state.settings.fancyHeader;
+  late Appearance _appearance = widget.state.settings.appearance;
 
   @override
   void initState() {
@@ -61,7 +63,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ..grid = normalizeGrid(_grid.text)
       ..carrier = _carrier
       ..noiseSymbols = _noise
-      ..fancyHeader = _fancy;
+      ..fancyHeader = _fancy
+      ..appearance = _appearance;
     await widget.state.saveSettings();
     if (!mounted) return;
     Navigator.pop(context);
@@ -213,6 +216,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text(
               'Push to talk over USB is not available on Android yet; use the radio\'s VOX.',
               style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 24),
+            Text('Appearance', style: Theme.of(context).textTheme.titleMedium),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Mode'),
+              trailing: DropdownButton<Appearance>(
+                value: _appearance,
+                items: [
+                  for (final a in Appearance.values)
+                    DropdownMenuItem(value: a, child: Text(a.label)),
+                ],
+                onChanged: (v) =>
+                    setState(() => _appearance = v ?? _appearance),
+              ),
             ),
           ],
         ),

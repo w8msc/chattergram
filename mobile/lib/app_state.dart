@@ -53,6 +53,10 @@ class AppState extends ChangeNotifier {
     _subscription = engine.events.listen(_onEvent);
   }
 
+  /// The saved light/dark choice. Separate from this notifier so that only
+  /// a change of appearance rebuilds the whole app.
+  late final appearance = ValueNotifier<Appearance>(settings.appearance);
+
   // ---- Ham: band and frequency (main screen), QSO logging (ADIF) ----
 
   /// Presets of the ham band plan chosen in Settings.
@@ -197,6 +201,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> saveSettings() async {
     await settings.save();
+    appearance.value = settings.appearance;
     notifyListeners();
   }
 
@@ -419,6 +424,7 @@ class AppState extends ChangeNotifier {
     _subscription.cancel();
     _statusTimer?.cancel();
     _gapTimer?.cancel();
+    appearance.dispose();
     super.dispose();
   }
 }

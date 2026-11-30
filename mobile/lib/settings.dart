@@ -97,12 +97,26 @@ const noiseChoices = <int, String>{
   22: '4 s',
 };
 
+/// Light or dark mode: the desktop app's choices, saved under the same names.
+enum Appearance {
+  system('Same as system'),
+  light('Light'),
+  dark('Dark');
+
+  const Appearance(this.label);
+  final String label;
+
+  static Appearance fromName(String? name) =>
+      values.firstWhere((a) => a.name == name, orElse: () => Appearance.system);
+}
+
 class Settings {
   String callSign = '';
   String grid = '';
   int carrier = 1500;
   int noiseSymbols = 6;
   bool fancyHeader = false;
+  Appearance appearance = Appearance.system;
   List<Macro> macros = defaultMacros();
 
   /// Band plan (US/ARRL or IARU Region 1), band and dial frequency for the
@@ -128,6 +142,7 @@ class Settings {
       ..carrier = p.getInt('carrier') ?? 1500
       ..noiseSymbols = p.getInt('noiseSymbols') ?? 6
       ..fancyHeader = p.getBool('fancyHeader') ?? false
+      ..appearance = Appearance.fromName(p.getString('appearance'))
       // Only frequencies open to US amateurs for now: a saved Region 1
       // choice falls back to the US plan.
       ..iaruPlan = false
@@ -170,6 +185,7 @@ class Settings {
     await p.setInt('carrier', carrier);
     await p.setInt('noiseSymbols', noiseSymbols);
     await p.setBool('fancyHeader', fancyHeader);
+    await p.setString('appearance', appearance.name);
     await p.setString(
       'macros',
       jsonEncode([for (final m in macros) m.toJson()]),
