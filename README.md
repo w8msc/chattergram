@@ -14,16 +14,6 @@ Requires CMake 3.20+, a C++17 compiler and Qt 6.4+ (Widgets), so the Qt
 packaged with Debian 12 and Ubuntu 24.04 works. miniaudio is
 downloaded at configure time (pinned by hash).
 
-<<<<<<< Updated upstream
-# macOs
-    brew install cmake qt
-    cmake -S . -B build -DCMAKE_PREFIX_PATH=$(brew --prefix qt)
-    
-# Debian/Ubuntu
-    sudo apt install cmake g++ qt6-base-dev
-
-# Both macOs and Debian/Ubuntu
-=======
 Each block below is complete for its system and can be pasted as a whole,
 from the top of the source tree.
 
@@ -31,30 +21,15 @@ from the top of the source tree.
 
     sudo apt install git cmake g++ qt6-base-dev
     cmake -S . -B build
->>>>>>> Stashed changes
     cmake --build build -j
     ctest --test-dir build
     build/app/chattergram
 
-<<<<<<< Updated upstream
-To package a macOS app for other Macs (Qt included, as a .dmg in
-`build-macos/`), run `tools/build-macos.sh`, or `tools/build-macos.sh install`
-to also copy it to `/Applications`. The script prints the oldest macOS the
-package runs on. Homebrew's libraries need about the macOS they were installed
-on; for older or Intel Macs point `QT_DIR` at Qt from qt.io (with
-`ARCHS="arm64;x86_64"` for both processors). Without a Developer ID the app is
-signed ad hoc, so other Macs block the first start: open it once, then choose
-System Settings → Privacy & Security → Open Anyway.
-
-To add ChatterGram to the Linux desktop menu without root, install into
-your home folder (`~/.local/bin` must be on your `PATH`):
-=======
 On a machine without a display (SSH, CI), run the tests with
 `QT_QPA_PLATFORM=offscreen ctest --test-dir build`.
 
 To add ChatterGram to the desktop menu without root, install into your
 home folder instead (`~/.local/bin` must be on your `PATH`):
->>>>>>> Stashed changes
 
     cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/.local
     cmake --build build -j
@@ -73,7 +48,14 @@ Needs the Xcode Command Line Tools (`xcode-select --install`) and
     ctest --test-dir build
     open build/app/ChatterGram.app
 
-To keep it, drag `build/app/ChatterGram.app` into Applications.
+To package the app for other Macs (Qt included, as a .dmg in
+`build-macos/`), run `tools/build-macos.sh`, or `tools/build-macos.sh install`
+to also copy it to `/Applications`. The script prints the oldest macOS the
+package runs on. Homebrew's libraries need about the macOS they were installed
+on; for older or Intel Macs point `QT_DIR` at Qt from qt.io (with
+`ARCHS="arm64;x86_64"` for both processors). Without a Developer ID the app is
+signed ad hoc, so other Macs block the first start: open it once, then choose
+System Settings → Privacy & Security → Open Anyway.
 
 ### Build options
 
@@ -92,9 +74,11 @@ arm64 (Apple Silicon, Raspberry Pi) uses NEON automatically.
 
 The Android app is written in Flutter (Dart) in `mobile/`; it calls the same
 C++ modem and audio code through `dart:ffi` (`mobile/native/`), so no Java or
-Kotlin is written by hand. It is built on Linux and needs the Flutter SDK,
-the Android SDK with an NDK (Gradle fetches the version it needs) and
-JDK 17:
+Kotlin is written by hand. It builds on Linux or macOS and needs the Flutter
+SDK, the Android SDK with an NDK (Gradle fetches the version it needs) and
+JDK 17.
+
+Setup on Linux:
 
     sudo apt install openjdk-17-jdk-headless
     # Flutter: https://docs.flutter.dev/get-started/install/linux
@@ -102,6 +86,14 @@ JDK 17:
     ~/Android/Sdk/cmdline-tools/latest/bin/sdkmanager "platform-tools" \
         "platforms;android-37" "build-tools;36.0.0"
     flutter config --android-sdk ~/Android/Sdk
+
+Setup on macOS: install Flutter
+(https://docs.flutter.dev/get-started/install/macos) and the Android SDK in
+Android Studio's default folder, `~/Library/Android/sdk`, with the same
+packages as above. `tools/build-android.sh` looks for the SDK there (on
+Linux in `~/Android/Sdk`); set `ANDROID_HOME` for any other folder.
+
+Then, on either system:
 
     tools/build-android.sh            # build-android/ChatterGram-<version>.apk
     tools/build-android.sh install    # and install on a USB-connected phone
