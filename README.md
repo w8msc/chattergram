@@ -17,6 +17,7 @@ downloaded at configure time (pinned by hash).
     # macOS
     brew install cmake qt
     cmake -S . -B build -DCMAKE_PREFIX_PATH=$(brew --prefix qt)
+    
     # Debian/Ubuntu
     sudo apt install cmake g++ qt6-base-dev
 
