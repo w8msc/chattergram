@@ -14,13 +14,14 @@ Requires CMake 3.20+, a C++17 compiler and Qt 6.4+ (Widgets), so the Qt
 packaged with Debian 12 and Ubuntu 24.04 works. miniaudio is
 downloaded at configure time (pinned by hash).
 
-    # macOS
+# macOs
     brew install cmake qt
     cmake -S . -B build -DCMAKE_PREFIX_PATH=$(brew --prefix qt)
     
-    # Debian/Ubuntu
+# Debian/Ubuntu
     sudo apt install cmake g++ qt6-base-dev
 
+# Both macOs and Debian/Ubuntu
     cmake --build build -j
     ctest --test-dir build
     open build/app/ChatterGram.app      # macOS
