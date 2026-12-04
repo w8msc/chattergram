@@ -14,6 +14,7 @@ Requires CMake 3.20+, a C++17 compiler and Qt 6.4+ (Widgets), so the Qt
 packaged with Debian 12 and Ubuntu 24.04 works. miniaudio is
 downloaded at configure time (pinned by hash).
 
+<<<<<<< Updated upstream
 # macOs
     brew install cmake qt
     cmake -S . -B build -DCMAKE_PREFIX_PATH=$(brew --prefix qt)
@@ -22,11 +23,20 @@ downloaded at configure time (pinned by hash).
     sudo apt install cmake g++ qt6-base-dev
 
 # Both macOs and Debian/Ubuntu
+=======
+Each block below is complete for its system and can be pasted as a whole,
+from the top of the source tree.
+
+### Linux (Debian 12, Ubuntu 24.04 and derivatives)
+
+    sudo apt install git cmake g++ qt6-base-dev
+    cmake -S . -B build
+>>>>>>> Stashed changes
     cmake --build build -j
     ctest --test-dir build
-    open build/app/ChatterGram.app      # macOS
-    build/app/chattergram                # Linux
+    build/app/chattergram
 
+<<<<<<< Updated upstream
 To package a macOS app for other Macs (Qt included, as a .dmg in
 `build-macos/`), run `tools/build-macos.sh`, or `tools/build-macos.sh install`
 to also copy it to `/Applications`. The script prints the oldest macOS the
@@ -38,11 +48,34 @@ System Settings → Privacy & Security → Open Anyway.
 
 To add ChatterGram to the Linux desktop menu without root, install into
 your home folder (`~/.local/bin` must be on your `PATH`):
+=======
+On a machine without a display (SSH, CI), run the tests with
+`QT_QPA_PLATFORM=offscreen ctest --test-dir build`.
+
+To add ChatterGram to the desktop menu without root, install into your
+home folder instead (`~/.local/bin` must be on your `PATH`):
+>>>>>>> Stashed changes
 
     cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/.local
-    cmake --build build -j && cmake --install build
+    cmake --build build -j
+    cmake --install build
 
 or system wide with the default prefix and `sudo cmake --install build`.
+
+### macOS
+
+Needs the Xcode Command Line Tools (`xcode-select --install`) and
+[Homebrew](https://brew.sh).
+
+    brew install cmake qt
+    cmake -S . -B build -DCMAKE_PREFIX_PATH=$(brew --prefix qt)
+    cmake --build build -j
+    ctest --test-dir build
+    open build/app/ChatterGram.app
+
+To keep it, drag `build/app/ChatterGram.app` into Applications.
+
+### Build options
 
 The version is derived from git by `tools/version.sh`, so it is never edited
 by hand: MAJOR.MINOR is set in that script and the patch number grows with
@@ -59,8 +92,9 @@ arm64 (Apple Silicon, Raspberry Pi) uses NEON automatically.
 
 The Android app is written in Flutter (Dart) in `mobile/`; it calls the same
 C++ modem and audio code through `dart:ffi` (`mobile/native/`), so no Java or
-Kotlin is written by hand. Needs the Flutter SDK, the Android SDK with an
-NDK (Gradle fetches the version it needs) and JDK 17:
+Kotlin is written by hand. It is built on Linux and needs the Flutter SDK,
+the Android SDK with an NDK (Gradle fetches the version it needs) and
+JDK 17:
 
     sudo apt install openjdk-17-jdk-headless
     # Flutter: https://docs.flutter.dev/get-started/install/linux
@@ -71,7 +105,13 @@ NDK (Gradle fetches the version it needs) and JDK 17:
 
     tools/build-android.sh            # build-android/ChatterGram-<version>.apk
     tools/build-android.sh install    # and install on a USB-connected phone
-    (cd mobile && flutter test)       # Dart tests
+
+Dart tests; the modem tests need the native library built for the desktop
+first and are skipped without it:
+
+    cmake -S mobile/native -B build-ffi
+    cmake --build build-ffi -j
+    (cd mobile && flutter test)
 
 The version comes from git like the desktop app's (`tools/version.sh`;
 0.1.18 is versionCode 10018). The APK is signed with the Android debug key and is 64-bit
@@ -189,7 +229,8 @@ then `sudo udevadm control --reload && sudo udevadm trigger` and replug.
     build/chattergram-cli send -c N0CALL "hello over the air"     # play on speakers
     build/chattergram-cli send -c N0CALL -i note.txt              # message from a text file
     build/chattergram-cli send -c N0CALL --ptt cm108 "keyed by the app"   # AIOC
-    build/chattergram-cli send -c N0CALL --ptt rts --ptt-port /dev/cu.usbserial-1 "hi"  # Digirig
+    build/chattergram-cli send -c N0CALL --ptt rts --ptt-port /dev/ttyUSB0 "hi"  # Digirig (Linux)
+    build/chattergram-cli send -c N0CALL --ptt rts --ptt-port /dev/cu.usbserial-1 "hi"  # Digirig (macOS)
     build/chattergram-cli listen --json                           # decode from mic until Ctrl-C
     build/chattergram-cli listen --adif log.adif --mycall N0CALL --freq 14.0705
 
