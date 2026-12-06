@@ -304,8 +304,10 @@ struct Ptt::Impl {
 	}
 
 	bool set_cm108(bool on, std::string &error) {
-		// Output report: reserved, GPIO direction mask, GPIO state, reserved.
-		uint8_t report[4] = {0, uint8_t(mask), uint8_t(on ? mask : 0), 0};
+		// Output report: reserved, GPIO state, GPIO direction mask, reserved.
+		// State comes before the mask (Dire Wolf issue 210); the AIOC reads
+		// only the state byte, so swapping them keys it on every report.
+		uint8_t report[4] = {0, uint8_t(on ? mask : 0), uint8_t(mask), 0};
 		IOReturn r = IOHIDDeviceSetReport(hid, kIOHIDReportTypeOutput, 0, report, sizeof report);
 		if (r != kIOReturnSuccess) {
 			char buf[128];
@@ -345,8 +347,8 @@ struct Ptt::Impl {
 	}
 
 	bool set_cm108(bool on, std::string &error) {
-		// Report ID 0, then reserved, GPIO direction mask, GPIO state, reserved.
-		uint8_t report[5] = {0, 0, uint8_t(mask), uint8_t(on ? mask : 0), 0};
+		// Report ID 0, then reserved, GPIO state, GPIO direction mask, reserved.
+		uint8_t report[5] = {0, 0, uint8_t(on ? mask : 0), uint8_t(mask), 0};
 		if (::write(fd, report, sizeof report) != ssize_t(sizeof report)) {
 			error = errno_text(on ? "cannot key PTT" : "cannot release PTT");
 			return false;
