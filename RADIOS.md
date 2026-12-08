@@ -7,11 +7,15 @@ Radios tested with ChatterGram, how to connect them, and recommended settings.
 - [Tested radios](#tested-radios)
   - [Baofeng Mini 5](#baofeng-mini-5)
   - [Wouxun KG-Q10H](#wouxun-kg-q10h)
+  - [Kenwood TM-V71A](#kenwood-tm-v71a)
+  - [Yaesu FTM-100DR](#yaesu-ftm-100dr)
+  - [Yaesu FT-65R](#yaesu-ft-65r)
 - [Connection methods](#connection-methods)
   - [Air gap](#air-gap)
   - [AIOC](#aioc)
   - [DigiRig](#digirig)
   - [Custom TTL wiring](#custom-ttl-wiring)
+  - [Mini-DIN data port](#mini-din-data-port)
 - [K1 connector pinout](#k1-connector-pinout)
 - [Setting levels](#setting-levels)
 - [Adding a radio](#adding-a-radio)
@@ -19,13 +23,16 @@ Radios tested with ChatterGram, how to connect them, and recommended settings.
 
 ## Tested radios
 
-✅ works · ❌ tried, does not work · – not tested. Only results from real tests
+✅ works · ❌ tried, does not work · – not tested · n/a doesn't fit this radio. Only results from real tests
 go in this table.
 
 | Radio | Air gap RX | Air gap TX | AIOC | DigiRig | Custom TTL |
 |---|:---:|:---:|:---:|:---:|:---:|
 | [Baofeng Mini 5](#baofeng-mini-5) | ✅ | ✅ | ✅ TX with VOX | – | – |
 | [Wouxun KG-Q10H](#wouxun-kg-q10h) | – | – | ✅ VOX only | – | – |
+| [Kenwood TM-V71A](#kenwood-tm-v71a) | – | – | n/a | – | n/a |
+| [Yaesu FTM-100DR](#yaesu-ftm-100dr) | – | – | n/a | – | n/a |
+| [Yaesu FT-65R](#yaesu-ft-65r) | – | – | n/a | – | n/a |
 
 ### Baofeng Mini 5
 
@@ -73,6 +80,89 @@ needs different PTT wiring than a Baofeng.
 | Leading noise | Default (1 second) |
 | SQL | TODO |
 | Roger beep | TODO |
+
+### Kenwood TM-V71A
+
+> **Untested.** Nothing below has been tried with ChatterGram yet; it is the
+> expected setup.
+
+- Connector: 6-pin mini-DIN DATA jack on the rear (see
+  [Mini-DIN data port](#mini-din-data-port)). The AIOC does not fit.
+- Interface: Digirig Mobile with its mini-DIN data cable (PTT: serial RTS),
+  or a SignaLink USB (PTT: None, it keys the radio itself), or a CM108
+  interface with a mini-DIN cable (PTT: CM108).
+- Mobile radio: start on low power.
+
+| Connection | RX | TX | PTT method | Notes |
+|---|:---:|:---:|---|---|
+| DigiRig (mini-DIN) | – | – | RTS | |
+| SignaLink USB (mini-DIN) | – | – | None (interface's VOX) | |
+| CM108 interface (mini-DIN) | – | – | CM108 | |
+
+| Setting | Value |
+|---|---|
+| Data band (menu) | The band (A or B) tuned to the ChatterGram frequency |
+| Data speed (menu) | 1200 |
+| Roger beep, tones | Off |
+| Key-up delay / tail | 200 ms / 100 ms to start |
+| Computer volume | Start low; the data input expects a small signal |
+
+### Yaesu FTM-100DR
+
+> **Untested.** Nothing below has been tried with ChatterGram yet; it is the
+> expected setup.
+
+- Connector: 6-pin mini-DIN DATA jack on the rear (see
+  [Mini-DIN data port](#mini-din-data-port); check the pin table in the
+  FTM-100DR manual). The AIOC does not fit.
+- Interface: as for the [Kenwood TM-V71A](#kenwood-tm-v71a): Digirig Mobile
+  (PTT: serial RTS), SignaLink USB (PTT: None) or a CM108 interface (PTT:
+  CM108), each with a mini-DIN data cable.
+- Mobile radio: start on low power.
+
+| Connection | RX | TX | PTT method | Notes |
+|---|:---:|:---:|---|---|
+| DigiRig (mini-DIN) | – | – | RTS | |
+| SignaLink USB (mini-DIN) | – | – | None (interface's VOX) | |
+| CM108 interface (mini-DIN) | – | – | CM108 | |
+
+| Setting | Value |
+|---|---|
+| APRS modem (Set-up menu) | **Off**: needed before a sound-card interface works through the DATA jack |
+| Mode | Analog **FM**, not C4FM digital; automatic mode select (AMS) off |
+| Data band | The band tuned to the ChatterGram frequency |
+| Data speed | 1200 (factory default on related Yaesu models) |
+| Roger beep, tones | Off |
+| Key-up delay / tail | 200 ms / 100 ms to start |
+| Computer volume | Start low: Yaesu data inputs expect a very small signal at 1200 |
+
+### Yaesu FT-65R
+
+> **Untested.** Nothing below has been tried with ChatterGram yet; it is the
+> expected setup.
+
+- Connector: Yaesu speaker-mic jack, a 3.5 mm + 2.5 mm pair with 7.5 mm
+  spacing and Yaesu's own wiring. It is **not K1**: the AIOC and K1 cables
+  don't fit. No official pinout found.
+- Interface: Digirig Mobile with Digirig's FT-65R cable (also for FT-25R,
+  FT-4XR, FT-4VR). PTT: **Serial port, RTS line**.
+- Known problem: on some units the Digirig cable passes audio but doesn't
+  key the radio (reported with Japanese-made FT-65s, older cables, and a
+  2.5 mm plug tip that doesn't reach the contact). Users fall back to the
+  radio's **VOX** with ChatterGram's PTT method set to **None**.
+
+| Connection | RX | TX | PTT method | Notes |
+|---|:---:|:---:|---|---|
+| Air gap | – | – | By hand / VOX | |
+| DigiRig (FT-65R cable) | – | – | RTS | VOX if RTS doesn't key it |
+
+| Setting | Value |
+|---|---|
+| Mode | Analog FM |
+| VOX | Off with RTS PTT; on (try level 5) as the fallback |
+| Roger beep | Off |
+| Key-up delay / tail | 200 ms / 100 ms to start |
+| Computer volume | Start low |
 
 ## Connection methods
 
@@ -217,6 +307,30 @@ ground. These values are a starting point. If hum or RF is a problem, use a
 - Never connect anything to the 3.5 mm tip (supply from the radio), and never
   join the two sleeves except through the PTT switch.
 
+### Mini-DIN data port
+
+Most mobile radios (Kenwood, Yaesu, Icom, and others) have a 6-pin mini-DIN
+DATA jack for packet. It carries receive audio, transmit audio and PTT, and
+leaves the microphone alone, so it is the cleanest connection.
+
+> **Unverified pinout.** This is the common Kenwood layout. Check it against
+> the radio's manual before wiring anything yourself; ready-made cables
+> (Digirig, SignaLink) avoid the question.
+
+| Pin | Signal | Use |
+|---|---|---|
+| 1 | PKD | Audio to the radio (transmit) |
+| 2 | GND | Ground |
+| 3 | PKS | PTT: ground it to transmit |
+| 4 | PR9 | Receive audio for 9600 baud (unfiltered) |
+| 5 | PR1 | Receive audio for 1200 baud (normal filtering) |
+| 6 | SQC | Squelch status (not needed) |
+
+- Set the radio's data speed to **1200** and use PR1 for receive: the
+  ChatterGram signal is about 1.6 kHz wide and sits in the voice band.
+- Choose the band the DATA jack uses in the radio's menu.
+- Keying through PKS usually mutes the microphone while transmitting.
+
 ## K1 connector pinout
 
 The two-pin Kenwood-style plug used by most Baofeng handhelds. Other makers use
@@ -278,6 +392,10 @@ Add a row to [Tested radios](#tested-radios) and a line to
 
 - K1 pinout: [Miklor](https://www.miklor.com/COM/UV_Technical.php)
 - AIOC: [project README](https://github.com/skuep/AIOC)
+- Mini-DIN radios: [Masters Communications FAQ](https://masterscommunications.com/products/radio-adapter/faq/radios-with-mini-din6.html)
+  (FTM-100 APRS modem), [FTM-100DR manual](https://www.manualslib.com/manual/1112963/Yaesu-Ftm-100dr.html)
+- FT-65R: [Digirig FT-65R cable](https://digirig.net/product/yaesu-ft65r-cable-for-digirig-mobile/),
+  [PTT problems thread](https://forum.digirig.net/t/ptt-not-working-for-yaesu-ft-65-or-ft-4x-not-a-digirig-problem-or-digirig-cable-problem/2389)
 - Digirig: [K1 cable wiring](https://forum.digirig.net/t/btech-aprs-k1-audio-cable/2621),
   [cable compatibility](https://digirig.net/product/baofeng-cables/),
   [hardware PTT](https://digirig.net/vhf-uhf-digital-modes-with-budget-hts/)
