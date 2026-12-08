@@ -6,6 +6,7 @@ Radios tested with ChatterGram, how to connect them, and recommended settings.
 
 - [Tested radios](#tested-radios)
   - [Baofeng Mini 5](#baofeng-mini-5)
+  - [Wouxun KG-Q10H](#wouxun-kg-q10h)
 - [Connection methods](#connection-methods)
   - [Air gap](#air-gap)
   - [AIOC](#aioc)
@@ -23,16 +24,53 @@ go in this table.
 
 | Radio | Air gap RX | Air gap TX | AIOC | DigiRig | Custom TTL |
 |---|:---:|:---:|:---:|:---:|:---:|
-| [Baofeng Mini 5](#baofeng-mini-5) | ✅ | ✅ | – | – | – |
+| [Baofeng Mini 5](#baofeng-mini-5) | ✅ | ✅ | ✅ TX with VOX | – | – |
+| [Wouxun KG-Q10H](#wouxun-kg-q10h) | – | – | ✅ VOX only | – | – |
 
 ### Baofeng Mini 5
 
-Works with air-gapped transmit and receive.
+- Connector: K1 (recessed socket)
+- Tested with: ChatterGram 0.1.34-dev, desktop (macOS), 2026-12-08
 
-Recommended settings:
+| Connection | RX | TX | PTT method | Notes |
+|---|:---:|:---:|---|---|
+| Air gap | ✅ | ✅ | By hand / VOX | |
+| AIOC | – | ✅ | VOX | Transmit works with the radio's VOX |
+| AIOC | – | ❌ | CM108 | The radio keys (LED red), but the other radio hears nothing |
+
+With the AIOC, use the radio's VOX: set ChatterGram's PTT method to **None
+(use the radio's VOX)** and turn VOX on in the radio. The recessed socket may
+keep the AIOC from seating fully (see Digirig's forum, "UV-5R Mini Cable
+Fit").
 
 | Setting | Value |
 |---|---|
+| VOX level | 5 (works) |
+| PTT method | None (VOX) |
+| SQL | TODO |
+| Roger beep | TODO |
+
+### Wouxun KG-Q10H
+
+- Connector: K1
+- Tested with: ChatterGram 0.1.34-dev, desktop (macOS), 2026-12-08
+
+| Connection | RX | TX | PTT method | Notes |
+|---|:---:|:---:|---|---|
+| AIOC | ✅ | ✅ | VOX | Received messages decode. Transmit works with the radio's VOX |
+| AIOC | – | ❌ | CM108 | The AIOC's LED shows PTT on, but the radio does not key |
+
+The AIOC does not key this radio, so use the radio's VOX: set ChatterGram's
+PTT method to **None (use the radio's VOX)** and turn VOX on in the radio.
+Why the AIOC's PTT doesn't key it is not known yet. Digirig lists the KG-Q10H
+as compatible only with Digirig Mobile 1.6 or later, which suggests this radio
+needs different PTT wiring than a Baofeng.
+
+| Setting | Value |
+|---|---|
+| VOX level | 5 (works) |
+| PTT method | None (VOX) |
+| Leading noise | Default (1 second) |
 | SQL | TODO |
 | Roger beep | TODO |
 
