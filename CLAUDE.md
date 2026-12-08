@@ -52,8 +52,9 @@ packages): guard newer APIs with `QT_VERSION_CHECK`.
 
 - Ham only. FRS, GMRS and repeater mode (retransmitting others' messages)
   were removed on purpose; don't reintroduce them.
-- No anonymous transmissions: transmitting is locked until the call sign and
-  a grid square of at least 4 characters are set; `chattergram-cli encode`
+- No anonymous transmissions: transmitting is locked until the call sign is
+  set. The grid square is optional (owner's decision, 2026-12-08), but one
+  that is set must have at least 4 characters; `chattergram-cli encode`
   and `send` require `-c CALL`. "ANONYMOUS" is not accepted as a call sign.
 - Call signs are always upper case as they are typed (desktop
   `force_upper_case`, Dart `callSignFormatters`).

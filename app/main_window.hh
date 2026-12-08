@@ -9,6 +9,7 @@ Main window: receive pane, transmit pane, macro buttons and waterfall
 #include <QMainWindow>
 #include <QThread>
 
+#include "keep_awake.hh"
 #include "macros.hh"
 #include "modem_worker.hh"
 #include "settings.hh"
@@ -184,6 +185,8 @@ private:
 
 	QList<Outgoing> queue;
 	bool is_transmitting = false;
+	KeepAwake keep_awake;
+	QString missing_input;  // selected input device not connected, empty = fine
 };
 
 }

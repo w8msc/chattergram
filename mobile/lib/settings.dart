@@ -125,9 +125,14 @@ class Settings {
   String band = ''; // ADIF band, e.g. "2m"; empty = not set
   double freqMhz = 0; // 0 = not set
 
+  /// The operator notice version accepted at start, 0 = none. Saved only by
+  /// [acceptNotice], so saving settings can't reset it.
+  int noticeAccepted = 0;
+
   List<String> get stationMissing => [
     if (!validCallSign(callSign)) 'call sign',
-    if (!validStationGrid(grid)) 'grid square',
+    // Optional, but one that is set must be usable.
+    if (grid.isNotEmpty && !validStationGrid(grid)) 'grid square',
   ];
 
   bool get stationComplete => stationMissing.isEmpty;
@@ -147,7 +152,8 @@ class Settings {
       // choice falls back to the US plan.
       ..iaruPlan = false
       ..band = p.getString('band') ?? ''
-      ..freqMhz = p.getDouble('radioFrequency') ?? 0;
+      ..freqMhz = p.getDouble('radioFrequency') ?? 0
+      ..noticeAccepted = p.getInt('noticeAccepted') ?? 0;
     // "ANONYMOUS" was Rattlegram's placeholder, not a call sign.
     if (!validCallSign(s.callSign) || s.callSign == 'ANONYMOUS') {
       s.callSign = '';
@@ -173,6 +179,13 @@ class Settings {
       }
     }
     return s;
+  }
+
+  /// Remembers that [version] of the operator notice was accepted.
+  Future<void> acceptNotice(int version) async {
+    noticeAccepted = version;
+    final p = await SharedPreferences.getInstance();
+    await p.setInt('noticeAccepted', version);
   }
 
   Future<void> save() async {

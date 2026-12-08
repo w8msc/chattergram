@@ -1,11 +1,13 @@
 // ChatterGram for Android: text messages over audio, Rattlegram compatible.
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'app_state.dart';
 import 'chat_screen.dart';
 import 'native.dart';
+import 'notice_screen.dart';
 import 'settings.dart';
 
 export 'version.dart';
@@ -49,7 +51,8 @@ class ChatterGramApp extends StatelessWidget {
   }
 }
 
-/// Asks for the microphone, then starts the modem.
+/// Asks the operator to accept responsibility (once per notice version),
+/// then for the microphone, then starts the modem.
 class _Startup extends StatefulWidget {
   const _Startup({required this.state});
 
@@ -62,11 +65,21 @@ class _Startup extends StatefulWidget {
 class _StartupState extends State<_Startup> with WidgetsBindingObserver {
   PermissionStatus? _mic;
   bool _started = false;
+  late final OperatorNotice _notice = widget.state.engine.operatorNotice;
+  late bool _noticeAccepted =
+      widget.state.settings.noticeAccepted >= _notice.version;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (_noticeAccepted) _requestMic();
+  }
+
+  Future<void> _acceptNotice() async {
+    await widget.state.settings.acceptNotice(_notice.version);
+    if (!mounted) return;
+    setState(() => _noticeAccepted = true);
     _requestMic();
   }
 
@@ -79,7 +92,9 @@ class _StartupState extends State<_Startup> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     // Coming back from the system settings after granting access there.
-    if (s == AppLifecycleState.resumed && !_started) _requestMic();
+    if (s == AppLifecycleState.resumed && !_started && _noticeAccepted) {
+      _requestMic();
+    }
     // The screen is going away (Back): release the microphone. The process
     // may live on; the next start replaces the engine anyway.
     if (s == AppLifecycleState.detached && _started) {
@@ -100,6 +115,14 @@ class _StartupState extends State<_Startup> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (!_noticeAccepted) {
+      // Declining quits; nothing is saved, so it is asked again next time.
+      return NoticeScreen(
+        notice: _notice,
+        onAccept: _acceptNotice,
+        onDecline: SystemNavigator.pop,
+      );
+    }
     final mic = _mic;
     if (mic == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));

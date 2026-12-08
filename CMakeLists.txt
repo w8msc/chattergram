@@ -87,6 +87,8 @@ add_library(chattergram_core STATIC
 	core/band_plans.hh
 	core/modem.cc
 	core/modem.hh
+	core/operator_notice.cc
+	core/operator_notice.hh
 	core/wav.cc
 	core/wav.hh)
 target_include_directories(chattergram_core PUBLIC core)
@@ -162,9 +164,15 @@ if(CHATTERGRAM_BUILD_TESTS)
 	add_executable(band_plan_tests tests/band_plan_tests.cc)
 	target_link_libraries(band_plan_tests PRIVATE chattergram_core)
 	add_test(NAME band_plan_tests COMMAND band_plan_tests)
+	add_executable(operator_notice_tests tests/operator_notice_tests.cc)
+	target_link_libraries(operator_notice_tests PRIVATE chattergram_core)
+	add_test(NAME operator_notice_tests COMMAND operator_notice_tests)
 	add_executable(ptt_tests tests/ptt_tests.cc)
 	target_link_libraries(ptt_tests PRIVATE chattergram_ptt)
 	add_test(NAME ptt_tests COMMAND ptt_tests)
+	add_executable(audio_tests tests/audio_tests.cc)
+	target_link_libraries(audio_tests PRIVATE chattergram_audio)
+	add_test(NAME audio_tests COMMAND audio_tests)
 
 	# CLI smoke test: encode to a file, decode it back.
 	add_test(NAME cli_encode

@@ -78,7 +78,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final complete = _callOk && _gridOk;
+    final complete = _callOk && (_grid.text.isEmpty || _gridOk);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Settings'),
@@ -114,7 +114,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: Text(
                         complete
                             ? 'Transmitting is unlocked.'
-                            : 'Your call sign and grid square (4 or 6 characters) are required before ChatterGram will transmit. '
+                            : 'Your call sign is required before ChatterGram will transmit; the grid square is optional. '
                                   'They are saved on this phone and only need to be entered once.',
                         style: TextStyle(
                           color: complete
@@ -151,7 +151,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
               decoration: InputDecoration(
                 labelText: 'Grid square',
-                hintText: 'required, e.g. FN31 or FN31pr',
+                hintText: 'optional, e.g. FN31 or FN31pr',
                 border: const OutlineInputBorder(),
                 errorText: _grid.text.isNotEmpty && !_gridOk
                     ? 'Maidenhead locator, 4 or 6 characters, e.g. FN31pr'

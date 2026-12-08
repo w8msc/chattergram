@@ -65,6 +65,11 @@ signals:
 
 	void notice(const QString &message);
 
+	// The selected input device is not connected (unplugged, or not back
+	// after sleep). The worker keeps checking and sends listening() once it
+	// has reopened it.
+	void inputMissing(const QString &device);
+
 	void spectrum(const QImage &spectrum, const QImage &spectrogram);
 
 	void devices(const QStringList &inputs, const QStringList &outputs, const QString &backend);
@@ -73,6 +78,9 @@ private:
 	void pump();
 
 	void openInput();
+
+	// Reopens the input once its device is back, and notices when it stalls.
+	void watchInput();
 
 	bool openPtt();
 
@@ -97,6 +105,10 @@ private:
 	unsigned spectrum_tint = 0xffffffff;
 	uint64_t spectrum_symbols = 0;
 	uint64_t reported_overruns = 0;
+	bool input_waiting = false;   // selected input device not connected
+	uint64_t input_frames = 0;    // captured_frames() at the last check
+	QElapsedTimer input_check;    // since the last watchInput() check
+	QElapsedTimer input_moved;    // since captured_frames() last grew
 	QImage spectrum_image;
 	QImage spectrogram_image;
 	class QTimer *timer = nullptr;

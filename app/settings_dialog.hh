@@ -42,7 +42,7 @@ private:
 	QComboBox *band_plan;
 	QComboBox *appearance;
 	QSpinBox *carrier;
-	QCheckBox *ultrasonic, *fancy;
+	QCheckBox *ultrasonic, *fancy, *keep_awake;
 	QComboBox *in_device, *in_rate, *in_channel;
 	QComboBox *ptt_method, *ptt_port;
 	QSpinBox *ptt_gpio, *ptt_lead, *ptt_tail;

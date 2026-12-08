@@ -27,12 +27,14 @@ struct AudioEngine::Impl {
 	std::vector<int16_t> tx;
 	int playback_channels = 1;
 	// Written by the playback callback only, read by the owner thread.
+	std::atomic<uint64_t> frames_in{0};
 	std::atomic<size_t> tx_pos{0};
 	std::atomic<bool> tx_done{false};
 
 	static void capture_cb(ma_device *dev, void *, const void *input, ma_uint32 frames) {
 		auto *self = static_cast<Impl *>(dev->pUserData);
 		auto *src = static_cast<const int16_t *>(input);
+		self->frames_in.fetch_add(frames, std::memory_order_relaxed);
 		ma_uint32 left = frames;
 		while (left > 0) {
 			ma_uint32 n = left;
@@ -77,7 +79,7 @@ struct AudioEngine::Impl {
 		return out;
 	}
 
-	// Looks the device up by name; nullptr (system default) when empty or missing.
+	// Looks the device up by name; false when the name is empty or missing.
 	bool find_id(bool want_capture, const std::string &name, ma_device_id &id) {
 		if (name.empty())
 			return false;
@@ -135,8 +137,10 @@ bool AudioEngine::start_capture(const std::string &device, int rate, int channel
 	note.clear();
 	ma_device_id id;
 	bool found = impl->find_id(true, device, id);
-	if (!device.empty() && !found)
-		note = "input device \"" + device + "\" not found, using system default";
+	if (!device.empty() && !found) {
+		error = "input device \"" + device + "\" is not connected";
+		return false;
+	}
 
 	// Two seconds of headroom: the decoder occasionally takes a while.
 	ma_result r = ma_pcm_rb_init(ma_format_s16, channels, 2 * rate, nullptr, nullptr, &impl->ring);
@@ -229,6 +233,15 @@ void AudioEngine::drain_capture() {
 	ma_pcm_rb_seek_read(&impl->ring, avail);
 }
 
+uint64_t AudioEngine::captured_frames() const {
+	return impl->frames_in.load(std::memory_order_relaxed);
+}
+
+bool AudioEngine::device_present(bool capture, const std::string &name) {
+	ma_device_id id;
+	return name.empty() || impl->find_id(capture, name, id);
+}
+
 uint64_t AudioEngine::capture_overruns() const {
 	return impl->overruns.load(std::memory_order_relaxed);
 }
@@ -238,8 +251,10 @@ bool AudioEngine::play(std::vector<int16_t> samples, const std::string &device, 
 	note.clear();
 	ma_device_id id;
 	bool found = impl->find_id(false, device, id);
-	if (!device.empty() && !found)
-		note = "output device \"" + device + "\" not found, using system default";
+	if (!device.empty() && !found) {
+		error = "output device \"" + device + "\" is not connected";
+		return false;
+	}
 
 	impl->tx = std::move(samples);
 	impl->playback_channels = channels;

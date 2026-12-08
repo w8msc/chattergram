@@ -178,7 +178,16 @@ class _Lib {
           .lookupFunction<
             Int32 Function(Int32, Pointer<_CgPreset>, Int32),
             int Function(int, Pointer<_CgPreset>, int)
-          >('cg_band_presets');
+          >('cg_band_presets'),
+      operatorNotice = l
+          .lookupFunction<
+            Int32 Function(Int32, Pointer<Uint8>, Int32),
+            int Function(int, Pointer<Uint8>, int)
+          >('cg_operator_notice'),
+      operatorNoticeVersion = l
+          .lookupFunction<Int32 Function(), int Function()>(
+            'cg_operator_notice_version',
+          );
 
   final int Function(int) start;
   final void Function() stop;
@@ -210,6 +219,8 @@ class _Lib {
   final int Function(Pointer<Uint8>, int) adifBands;
   final int Function(double, Pointer<Uint8>, int) adifBand;
   final int Function(int, Pointer<_CgPreset>, int) bandPresets;
+  final int Function(int, Pointer<Uint8>, int) operatorNotice;
+  final int Function() operatorNoticeVersion;
 }
 
 final class _CgPreset extends Struct {
@@ -230,6 +241,25 @@ class FrequencyPreset {
   final bool usb;
 
   String get mode => usb ? 'USB' : 'FM';
+}
+
+/// The operator's responsibility notice shown at first start, from the
+/// desktop app's core so both show the same words.
+class OperatorNotice {
+  const OperatorNotice({
+    required this.version,
+    required this.title,
+    required this.intro,
+    required this.points,
+    required this.closing,
+  });
+
+  /// Raised when the wording changes: everyone is asked again.
+  final int version;
+  final String title;
+  final String intro;
+  final List<String> points;
+  final String closing;
 }
 
 /// One QSO for the ADIF log (ham), as the desktop app writes it.
@@ -381,6 +411,28 @@ class ModemEngine {
       calloc.free(out);
     }
   }
+
+  /// The operator's responsibility notice (core/operator_notice).
+  late final OperatorNotice operatorNotice = () {
+    String part(int i) {
+      final size = _lib.operatorNotice(i, nullptr, 0) + 1;
+      final out = calloc<Uint8>(size);
+      try {
+        _lib.operatorNotice(i, out, size);
+        return out.cast<Utf8>().toDartString();
+      } finally {
+        calloc.free(out);
+      }
+    }
+
+    return OperatorNotice(
+      version: _lib.operatorNoticeVersion(),
+      title: part(0),
+      intro: part(1),
+      points: part(2).split('\n'),
+      closing: part(3),
+    );
+  }();
 
   final _presetCache = <bool, List<FrequencyPreset>>{};
 

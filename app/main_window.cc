@@ -45,6 +45,7 @@ Main window: receive pane, transmit pane, macro buttons and waterfall
 
 #include "appearance.hh"
 #include "macro_dialog.hh"
+#include "notice_dialog.hh"
 #include "rx_view.hh"
 #include "settings_dialog.hh"
 #include "spectrum_view.hh"
@@ -212,8 +213,8 @@ MainWindow::MainWindow(QWidget *parent)
 	if (!settings.station_complete()) {
 		// Ask right away, once the main window is up.
 		QTimer::singleShot(0, this, [this] {
-			QMessageBox::information(this, tr("Station Details Required"),
-				tr("Enter your call sign and grid square before transmitting. "
+			QMessageBox::information(this, tr("Call Sign Required"),
+				tr("Enter your call sign before transmitting; the grid square is optional. "
 				   "They are saved and only need to be entered once."));
 			openSettings();
 		});
@@ -233,7 +234,16 @@ MainWindow::MainWindow(QWidget *parent)
 	connect(worker, &ModemWorker::spectrum, spectrum, &SpectrumView::setImages);
 	connect(worker, &ModemWorker::event, this, &MainWindow::onEvent);
 	connect(worker, &ModemWorker::transmitting, this, &MainWindow::onTransmitting);
-	connect(worker, &ModemWorker::listening, this, [this] { setStatus(tr("Listening")); });
+	connect(worker, &ModemWorker::listening, this, [this] {
+		missing_input.clear();
+		updateTxIndicator();
+		setStatus(tr("Listening"));
+	});
+	connect(worker, &ModemWorker::inputMissing, this, [this](const QString &device) {
+		missing_input = device;
+		updateTxIndicator();
+		setStatus(tr("Audio input \"%1\" is not connected; waiting for it").arg(device));
+	});
 	connect(worker, &ModemWorker::error, this, [this](const QString &msg) { setStatus(msg); });
 	connect(worker, &ModemWorker::notice, this, [this](const QString &msg) { setStatus(msg, true); });
 	connect(worker, &ModemWorker::devices, this, [this](const QStringList &in, const QStringList &out, const QString &be) {
@@ -250,6 +260,7 @@ MainWindow::MainWindow(QWidget *parent)
 	emit configureOutput(settings.output);
 	emit configurePtt(settings.ptt);
 	startAudio();
+	keep_awake.set(settings.keep_awake);
 
 	QSettings s;
 	if (!restoreGeometry(s.value("window/geometry").toByteArray()))
@@ -410,6 +421,9 @@ void MainWindow::createMenus() {
 	view->addAction(tr("Clear &Messages…"), this, &MainWindow::clearMessages);
 
 	QMenu *help = menuBar()->addMenu(tr("&Help"));
+	help->addAction(tr("Operator &Responsibility…"), this, [this] {
+		NoticeDialog(NoticeDialog::Mode::Review, this).exec();
+	});
 	QAction *about_action = help->addAction(tr("&About ChatterGram"), this, &MainWindow::about);
 	about_action->setMenuRole(QAction::AboutRole);
 	QAction *about_qt = help->addAction(tr("About &Qt"), qApp, &QApplication::aboutQt);
@@ -649,13 +663,16 @@ void MainWindow::onTransmitting(bool active) {
 
 void MainWindow::updateTxIndicator() {
 	bool busy = is_transmitting || gap_timer->isActive();
-	QString text = busy ? tr("TX") : tr("RX");
+	bool no_input = !busy && !missing_input.isEmpty();
+	QString text = busy ? tr("TX") : no_input ? tr("NO INPUT") : tr("RX");
 	if (!queue.isEmpty())
 		text += tr("  +%1 queued").arg(queue.size());
 	tx_indicator->setText(text);
 	// It only shows the state; the tip says what it means and how to stop.
 	QString tip = is_transmitting ? tr("TX: transmitting now. Receiving is paused until it ends.")
 		: busy ? tr("TX: pausing between queued messages.")
+		: no_input ? tr("NO INPUT: the audio input \"%1\" is not connected. ChatterGram starts listening "
+			"again as soon as it is back; it never switches to another microphone.").arg(missing_input)
 		: tr("RX: listening and decoding messages from the audio input.");
 	if (!queue.isEmpty())
 		tip += ' ' + (queue.size() == 1 ? tr("1 message waiting to be sent.")
@@ -664,7 +681,7 @@ void MainWindow::updateTxIndicator() {
 		tip += ' ' + tr("Stop (Esc) ends the transmission and drops the queue.");
 	tip += "\n\n" + tr("Green RX: receiving. Red TX: transmitting.");
 	tx_indicator->setToolTip(tip);
-	QColor bg = busy ? QColor(0xc6, 0x28, 0x28) : QColor(0x2e, 0x7d, 0x32);
+	QColor bg = busy ? QColor(0xc6, 0x28, 0x28) : no_input ? QColor(0x75, 0x75, 0x75) : QColor(0x2e, 0x7d, 0x32);
 	tx_indicator->setStyleSheet(QStringLiteral("QLabel { background: %1; color: white; border-radius: 4px; "
 		"padding: 2px 10px; font-weight: bold; }").arg(bg.name()));
 }
@@ -695,6 +712,7 @@ void MainWindow::applySettings(const Settings &next) {
 	bool output_changed = next.output != settings.output;
 	bool ptt_changed = next.ptt != settings.ptt;
 	bool look_changed = next.appearance != settings.appearance;
+	bool awake_changed = next.keep_awake != settings.keep_awake;
 	QString band = settings.band;
 	settings = next;
 	// The band lives in the main window, not the dialog.
@@ -711,6 +729,8 @@ void MainWindow::applySettings(const Settings &next) {
 		emit configurePtt(settings.ptt);
 	if (input_changed)
 		startAudio();
+	if (!keep_awake.set(settings.keep_awake) && awake_changed)
+		setStatus(tr("Cannot keep the computer awake on this system"), true);
 }
 
 void MainWindow::setStatus(const QString &text, bool temporary) {

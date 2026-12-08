@@ -86,9 +86,11 @@ void main() {
 
     test('transmit lock', () {
       final s = Settings();
-      expect(s.stationMissing, ['call sign', 'grid square']);
+      expect(s.stationMissing, ['call sign']);
       s.callSign = 'N0CALL';
-      expect(s.stationMissing, ['grid square']);
+      expect(s.stationComplete, isTrue, reason: 'grid square is optional');
+      s.grid = 'FN';
+      expect(s.stationMissing, ['grid square'], reason: 'set but unusable');
       s.grid = 'FN31pr';
       expect(s.stationComplete, isTrue);
     });

@@ -29,7 +29,11 @@ Optionally pass a path to save a screenshot of the main window.
 #include "appearance.hh"
 #include "macros.hh"
 #include "rx_view.hh"
+#include "keep_awake.hh"
 #include "main_window.hh"
+#include "modem_worker.hh"
+#include "notice_dialog.hh"
+#include "operator_notice.hh"
 #include "settings.hh"
 #include "settings_dialog.hh"
 
@@ -183,14 +187,16 @@ void test_qso_time_entry() {
 void test_station_required() {
 	Settings a;
 	CHECK(a.call_sign.isEmpty() && a.my_grid.isEmpty(), "station not blank by default");
-	CHECK(!a.station_complete() && a.station_missing().size() == 2, "blank station can transmit");
+	CHECK(!a.station_complete() && a.station_missing() == QStringList{"call sign"}, "blank station can transmit");
 	a.call_sign = "n0call";
 	a.sanitize();
-	CHECK(a.call_sign == "N0CALL" && a.station_missing() == QStringList{"grid square"}, "missing: %s",
+	// The grid square is optional.
+	CHECK(a.call_sign == "N0CALL" && a.station_complete(), "missing: %s",
 		qPrintable(a.station_missing().join(", ")));
 	a.my_grid = "FN";
 	a.sanitize();
-	CHECK(!a.station_complete(), "2 character grid accepted for transmitting");
+	CHECK(!a.station_complete() && a.station_missing() == QStringList{"grid square"},
+		"2 character grid accepted for transmitting");
 	a.my_grid = "fn31PR";
 	a.sanitize();
 	CHECK(a.station_complete() && a.my_grid == "FN31pr", "complete station locked: '%s'", qPrintable(a.my_grid));
@@ -202,6 +208,88 @@ void test_station_required() {
 	CHECK(Settings::load().call_sign.isEmpty(), "ANONYMOUS kept as call sign");
 	QSettings().remove("callSign");
 	QSettings().remove("adif/myGrid");
+}
+
+// Answers the next modal dialog with Accept (true) or Decline (false).
+void answer_notice(bool accept) {
+	QTimer::singleShot(0, [accept] {
+		auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+		CHECK(dialog, "no notice dialog shown");
+		if (dialog)
+			accept ? dialog->accept() : dialog->reject();
+	});
+}
+
+void test_operator_notice() {
+	QSettings().remove("noticeAccepted");
+	CHECK(accepted_notice_version() == 0, "notice accepted before it was shown");
+	QString html = operator_notice_html();
+	CHECK(html.count("<li>") == int(operator_notice().points.size()), "notice points: %s", qPrintable(html));
+
+	// Declining quits and is not remembered.
+	answer_notice(false);
+	CHECK(!confirm_operator_notice(), "declined notice let the app start");
+	CHECK(accepted_notice_version() == 0, "declined notice saved as accepted");
+
+	answer_notice(true);
+	CHECK(confirm_operator_notice(), "accepted notice kept the app closed");
+	CHECK(accepted_notice_version() == kOperatorNoticeVersion, "acceptance not saved");
+	// Once accepted, no dialog: this would hang if one were shown.
+	CHECK(confirm_operator_notice(), "accepted notice asked again");
+	// Saving settings must not reset it.
+	Settings::load().save();
+	CHECK(accepted_notice_version() == kOperatorNoticeVersion, "settings save reset the acceptance");
+
+	// An older accepted version asks again.
+	set_accepted_notice_version(kOperatorNoticeVersion - 1);
+	answer_notice(false);
+	CHECK(!confirm_operator_notice(), "changed notice not shown again");
+
+	NoticeDialog confirm(NoticeDialog::Mode::Confirm), review(NoticeDialog::Mode::Review);
+	CHECK(confirm.findChildren<QPushButton *>().size() == 2, "confirm needs Accept and Decline");
+	CHECK(review.findChildren<QPushButton *>().size() == 1, "review needs only Close");
+	QSettings().remove("noticeAccepted");
+}
+
+void test_keep_awake() {
+	CHECK(Settings().keep_awake, "keep awake not on by default");
+	Settings s = Settings::load();
+	s.keep_awake = false;
+	s.save();
+	CHECK(!Settings::load().keep_awake, "keep awake not saved");
+	QSettings().remove("keepAwake");
+	CHECK(Settings::load().keep_awake, "keep awake not on when unset");
+#ifdef __APPLE__
+	KeepAwake k;
+	CHECK(k.set(true) && k.active(), "no sleep assertion on macOS");
+	CHECK(k.set(true) && k.active(), "second set(true) failed");
+	CHECK(k.set(false) && !k.active(), "sleep assertion not released");
+#endif
+}
+
+void test_missing_devices() {
+	const QString missing = "ChatterGram test: no such device";
+	ModemWorker worker;
+	QStringList missing_inputs, errors;
+	int listening = 0, done = 0;
+	QObject::connect(&worker, &ModemWorker::inputMissing, [&](const QString &d) { missing_inputs << d; });
+	QObject::connect(&worker, &ModemWorker::listening, [&] { ++listening; });
+	QObject::connect(&worker, &ModemWorker::error, [&](const QString &e) { errors << e; });
+	QObject::connect(&worker, &ModemWorker::transmitting, [&](bool on) { done += !on; });
+	worker.start();
+	AudioSettings in;
+	in.device = missing;
+	worker.configureInput(in);
+	CHECK(missing_inputs == QStringList{missing} && listening == 0, "missing input: %s",
+		qPrintable(missing_inputs.join(", ")));
+	// Never silently switched to the computer's own microphone.
+	AudioSettings out;
+	out.device = missing;
+	worker.configureOutput(out);
+	worker.transmit("hello", "N0CALL", EncoderSettings{});
+	CHECK(done == 1 && errors.size() == 1 && errors.first().contains("not connected"), "transmit: %s",
+		qPrintable(errors.join(", ")));
+	worker.shutdown();
 }
 
 int main(int argc, char **argv) {
@@ -218,6 +306,9 @@ int main(int argc, char **argv) {
 	test_message_log();
 	test_ptt_settings();
 	test_station_required();
+	test_operator_notice();
+	test_keep_awake();
+	test_missing_devices();
 	test_qso_time_entry();
 	test_us_band_plan_only();
 
@@ -282,18 +373,26 @@ int main(int argc, char **argv) {
 		CHECK(send && send->isEnabled(), "Transmit locked with call sign and grid set");
 	}
 	{
-		// Without a grid square transmitting stays locked. The window is gone
-		// before the event loop runs, so its startup prompt never shows.
+		// The grid square is optional: without one transmitting works.
 		QSettings().remove("adif/myGrid");
+		{
+			MainWindow no_grid;
+			QPushButton *send = button_starting_with(&no_grid, "Transmit");
+			CHECK(send && send->isEnabled(), "Transmit locked without the optional grid square");
+		}
+		// Without a call sign it stays locked. The window is gone before the
+		// event loop runs, so its startup prompt never shows.
+		QSettings().remove("callSign");
 		MainWindow locked;
 		QPushButton *send = button_starting_with(&locked, "Transmit");
 		QPushButton *ping = button_starting_with(&locked, "Ping");
-		CHECK(send && !send->isEnabled() && ping && !ping->isEnabled(), "Transmit not locked without a grid square");
+		CHECK(send && !send->isEnabled() && ping && !ping->isEnabled(), "Transmit not locked without a call sign");
 		bool label = false;
 		for (auto *l : locked.findChildren<QLabel *>())
 			label |= l->text().startsWith("Transmit locked");
 		CHECK(label, "no locked notice in the station bar");
 		QSettings().setValue("adif/myGrid", "FN31pr");
+		QSettings().setValue("callSign", "N0CALL");
 	}
 	{
 		QLabel *indicator = nullptr;

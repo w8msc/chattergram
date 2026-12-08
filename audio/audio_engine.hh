@@ -45,8 +45,13 @@ public:
 
 	std::vector<AudioDevice> playback_devices();
 
-	// An empty device name selects the system default. If the named device
-	// is missing, falls back to the default and reports that in `note`.
+	// True if the device can be opened now: an empty name (the system
+	// default) or a device of that name in the current list.
+	bool device_present(bool capture, const std::string &name);
+
+	// An empty device name selects the system default. A named device that
+	// is missing is an error: a radio interface must never be silently
+	// replaced by the computer's own microphone or speakers.
 	bool start_capture(const std::string &device, int rate, int channels, std::string &error, std::string &note);
 
 	void stop_capture();
@@ -62,6 +67,11 @@ public:
 	// Frames dropped because the reader fell behind.
 	uint64_t capture_overruns() const;
 
+	// Frames delivered by the input so far. When this stops growing the
+	// device has stalled or gone (unplugged, or not resumed after sleep).
+	uint64_t captured_frames() const;
+
+	// Like start_capture(), a named device that is missing is an error.
 	bool play(std::vector<int16_t> samples, const std::string &device, int rate, int channels, std::string &error, std::string &note);
 
 	// True once the whole buffer has been handed to the device.

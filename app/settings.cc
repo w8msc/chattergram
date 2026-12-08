@@ -65,7 +65,8 @@ QStringList Settings::station_missing() const {
 	QStringList missing;
 	if (!validate_call_sign(call_sign.toStdString()).empty())
 		missing << QObject::tr("call sign");
-	if (!valid_station_grid(my_grid))
+	// The grid square is optional, but one that is set must be usable.
+	if (!my_grid.isEmpty() && !valid_station_grid(my_grid))
 		missing << QObject::tr("grid square");
 	return missing;
 }
@@ -132,6 +133,7 @@ Settings Settings::load() {
 	r.ultrasonic = s.value("ultrasonic", std::abs(r.carrier_frequency) > 3000).toBool();
 	r.noise_symbols = s.value("noiseSymbols", r.noise_symbols).toInt();
 	r.fancy_header = s.value("fancyHeader", r.fancy_header).toBool();
+	r.keep_awake = s.value("keepAwake", r.keep_awake).toBool();
 	s.beginGroup("ptt");
 	PttMethod method = PttMethod::None;
 	if (parse_ptt_method(s.value("method", "none").toString().toStdString(), method))
@@ -173,6 +175,7 @@ void Settings::save() const {
 	s.setValue("ultrasonic", ultrasonic);
 	s.setValue("noiseSymbols", noise_symbols);
 	s.setValue("fancyHeader", fancy_header);
+	s.setValue("keepAwake", keep_awake);
 	s.beginGroup("ptt");
 	s.setValue("method", ptt_method_name(ptt.method));
 	s.setValue("port", ptt.port);
@@ -241,6 +244,14 @@ void forget_saved_log() {
 	QSettings s;
 	s.remove("log");
 	s.remove("messages");  // format of earlier builds
+}
+
+int accepted_notice_version() {
+	return QSettings().value("noticeAccepted", 0).toInt();
+}
+
+void set_accepted_notice_version(int version) {
+	QSettings().setValue("noticeAccepted", version);
 }
 
 }

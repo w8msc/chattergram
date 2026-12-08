@@ -364,6 +364,9 @@ int cmd_send(int argc, char **argv) {
 	open_audio(audio);
 	Ptt ptt;
 	std::string err, note;
+	// Never key the radio without the audio to send.
+	if (!audio.device_present(false, o.device))
+		die("output device \"" + o.device + "\" is not connected");
 	if (use_ptt && !ptt.open(o.ptt, o.ptt_port, o.ptt_gpio, err))
 		die("PTT: " + err);
 	// Ctrl-C must not leave the radio keyed.

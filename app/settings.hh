@@ -69,6 +69,8 @@ struct Settings {
 	bool ultrasonic = false;
 	int noise_symbols = 6;
 	bool fancy_header = false;
+	// Hold off idle system sleep while the app is open (keep_awake.hh).
+	bool keep_awake = true;
 
 	PttSettings ptt;
 
@@ -80,7 +82,7 @@ struct Settings {
 	BandPlan band_plan = BandPlan::US;
 	QString band;               // ADIF band from the main window, empty = not set
 	double radio_freq_mhz = 0;  // dial frequency for FREQ/BAND, 0 = unknown
-	QString my_grid;            // Maidenhead locator for MY_GRIDSQUARE, required to transmit
+	QString my_grid;            // Maidenhead locator for MY_GRIDSQUARE; optional, 4+ characters if set
 
 	// Plain text log of every message sent and received.
 	QString message_log_path;   // empty = default_message_log_path()
@@ -144,5 +146,10 @@ bool append_message_log(const QString &path, const LogEntry &e, QString &err);
 void forget_saved_log();
 
 constexpr int kMaxLogEntries = 500;
+
+// The operator notice version the user accepted (core/operator_notice),
+// 0 if none. Kept apart from Settings so saving settings can't reset it.
+int accepted_notice_version();
+void set_accepted_notice_version(int version);
 
 }

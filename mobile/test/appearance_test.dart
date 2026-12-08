@@ -16,6 +16,15 @@ class _NoEngine implements ModemEngine {
   Stream<EngineEvent> get events => const Stream.empty();
 
   @override
+  OperatorNotice get operatorNotice => const OperatorNotice(
+    version: 1,
+    title: 'Notice',
+    intro: 'Intro',
+    points: ['Point'],
+    closing: 'Closing',
+  );
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 

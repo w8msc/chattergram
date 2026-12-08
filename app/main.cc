@@ -7,6 +7,7 @@ ChatterGram desktop entry point
 
 #include "chattergram_version.h"
 #include "main_window.hh"
+#include "notice_dialog.hh"
 #include "settings.hh"
 
 int main(int argc, char **argv) {
@@ -24,6 +25,10 @@ int main(int argc, char **argv) {
 	qRegisterMetaType<chattergram::AudioSettings>();
 	qRegisterMetaType<chattergram::EncoderSettings>();
 	qRegisterMetaType<chattergram::PttSettings>();
+
+	// The operator accepts responsibility before anything else; declining quits.
+	if (!chattergram::confirm_operator_notice())
+		return 0;
 
 	chattergram::MainWindow window;
 	window.show();

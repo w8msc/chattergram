@@ -17,6 +17,12 @@ constexpr int kMuteAfterTransmitMs = 1000;
 // How often the capture ring buffer is drained.
 constexpr int kPumpIntervalMs = 10;
 
+// How often the input device is checked, and how long it may deliver
+// nothing before it counts as stalled (unplugged, or not resumed after the
+// computer slept) and is reopened.
+constexpr int kInputCheckMs = 1000;
+constexpr int kInputStallMs = 3000;
+
 // PTT is force-released this long after the audio should have ended, in
 // case playback never reports that it finished.
 constexpr qint64 kPttGraceMs = 5000;
@@ -75,10 +81,22 @@ void ModemWorker::openInput() {
 	if (!audio_ok || !decoder)
 		return;
 	std::string err, note;
+	input_check.start();
+	if (!audio.device_present(true, input.device.toStdString())) {
+		// Never fall back to another device: keep checking for this one.
+		audio.stop_capture();
+		if (!input_waiting)
+			emit inputMissing(input.device);
+		input_waiting = true;
+		return;
+	}
 	if (!audio.start_capture(input.device.toStdString(), input.rate, channel_count(input.channel), err, note)) {
 		emit error(QString::fromStdString(err));
 		return;
 	}
+	input_waiting = false;
+	input_frames = audio.captured_frames();
+	input_moved.start();
 	reported_overruns = 0;
 	if (!note.empty())
 		emit notice(QString::fromStdString(note));
@@ -136,6 +154,13 @@ void ModemWorker::transmit(const QByteArray &message, const QString &call_sign, 
 		call_sign.toStdString(), settings, output.channel);
 	if (samples.empty()) {
 		emit error(tr("Cannot encode message"));
+		emit transmitting(false);
+		return;
+	}
+	// Never key the radio (or play through the computer's speakers) when
+	// the selected output device is gone.
+	if (!audio.device_present(false, output.device.toStdString())) {
+		emit error(tr("Not transmitting: output device \"%1\" is not connected").arg(output.device));
 		emit transmitting(false);
 		return;
 	}
@@ -197,6 +222,31 @@ void ModemWorker::shutdown() {
 	audio.stop_capture();
 }
 
+void ModemWorker::watchInput() {
+	if (!audio_ok || (input_check.isValid() && input_check.elapsed() < kInputCheckMs))
+		return;
+	input_check.start();
+	if (input_waiting) {
+		openInput();
+		return;
+	}
+	if (!audio.capturing() || !input_moved.isValid())
+		return;
+	uint64_t frames = audio.captured_frames();
+	if (frames != input_frames) {
+		input_frames = frames;
+		input_moved.start();
+	} else if (input_moved.elapsed() > kInputStallMs) {
+		// Unplugged, or not resumed after sleep: start over with the same
+		// device, or wait for it to come back.
+		audio.stop_capture();
+		bool back = audio.device_present(true, input.device.toStdString());
+		openInput();
+		if (back && audio.capturing())
+			emit notice(tr("Audio input stopped delivering sound; reopened it"));
+	}
+}
+
 void ModemWorker::pump() {
 	if (audio.playing() && audio.playback_finished()) {
 		endTransmission();
@@ -222,6 +272,7 @@ void ModemWorker::pump() {
 	}
 	if (!decoder)
 		return;
+	watchInput();
 
 	uint64_t overruns = audio.capture_overruns();
 	if (overruns != reported_overruns) {

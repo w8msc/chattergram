@@ -11,9 +11,13 @@ qt_add_executable(chattergram WIN32 MACOSX_BUNDLE
 	macro_dialog.hh
 	macros.cc
 	macros.hh
+	keep_awake.cc
+	keep_awake.hh
 	main.cc
 	main_window.cc
 	main_window.hh
+	notice_dialog.cc
+	notice_dialog.hh
 	modem_worker.cc
 	modem_worker.hh
 	rx_view.cc
@@ -26,6 +30,20 @@ qt_add_executable(chattergram WIN32 MACOSX_BUNDLE
 	spectrum_view.hh)
 
 target_link_libraries(chattergram PRIVATE chattergram_core chattergram_audio chattergram_ptt Qt6::Widgets)
+
+# Keeping the computer awake (keep_awake.cc): IOKit on macOS, the session
+# manager over D-Bus on Linux when Qt DBus is installed.
+set(_keep_awake_libs)
+if(APPLE)
+	list(APPEND _keep_awake_libs "-framework IOKit" "-framework CoreFoundation")
+elseif(UNIX AND NOT ANDROID)
+	find_package(Qt6 QUIET COMPONENTS DBus)
+	if(TARGET Qt6::DBus)
+		list(APPEND _keep_awake_libs Qt6::DBus)
+		target_compile_definitions(chattergram PRIVATE CHATTERGRAM_HAVE_DBUS)
+	endif()
+endif()
+target_link_libraries(chattergram PRIVATE ${_keep_awake_libs})
 chattergram_use_version(chattergram)
 
 set(_icon_png "${CMAKE_CURRENT_SOURCE_DIR}/icons/chattergram.png") # tools/make_icon.py
@@ -104,7 +122,10 @@ if(CHATTERGRAM_BUILD_TESTS)
 	list(FILTER _app_sources EXCLUDE REGEX "(main\\.cc|\\.icns|\\.png|LICENSE|\\.md)$")
 	qt_add_executable(app_tests ../tests/app_tests.cc ${_app_sources})
 	target_include_directories(app_tests PRIVATE .)
-	target_link_libraries(app_tests PRIVATE chattergram_core chattergram_audio chattergram_ptt Qt6::Widgets)
+	target_link_libraries(app_tests PRIVATE chattergram_core chattergram_audio chattergram_ptt Qt6::Widgets ${_keep_awake_libs})
+	if(TARGET Qt6::DBus)
+		target_compile_definitions(app_tests PRIVATE CHATTERGRAM_HAVE_DBUS)
+	endif()
 	chattergram_use_version(app_tests)
 	add_test(NAME app_tests COMMAND app_tests)
 endif()

@@ -22,6 +22,7 @@ through locked queues.
 #include "audio_engine.hh"
 #include "band_plans.hh"
 #include "modem.hh"
+#include "operator_notice.hh"
 
 using namespace chattergram;
 
@@ -351,6 +352,28 @@ int32_t cg_band_presets(int32_t plan, cg_preset *out, int32_t max) {
 		}
 	}
 	return n;
+}
+
+int32_t cg_operator_notice(int32_t part, char *out, int32_t size) {
+	const OperatorNotice &n = operator_notice();
+	std::string text;
+	switch (part) {
+	case 0: text = n.title; break;
+	case 1: text = n.intro; break;
+	case 2:
+		for (const std::string &p : n.points)
+			text += (text.empty() ? "" : "\n") + p;
+		break;
+	case 3: text = n.closing; break;
+	default: break;
+	}
+	if (out && size > 0)
+		copy_text(out, size_t(size), text);
+	return int32_t(text.size());
+}
+
+int32_t cg_operator_notice_version(void) {
+	return kOperatorNoticeVersion;
 }
 
 int32_t cg_adif_bands(char *out, int32_t size) {

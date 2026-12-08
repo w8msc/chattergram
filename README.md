@@ -131,10 +131,16 @@ startup; Cmd/Ctrl+Return transmits; text over 170 bytes is split into several
 messages and queued) and twelve macro buttons (F1-F12, right-click to edit).
 Drag the dividers to resize the panes; the sizes are remembered.
 
-ChatterGram is for amateur radio (ham) only. Transmitting (Transmit, Ping,
-`<TX>`/`<PING>` macros) is locked until your call sign and
-grid square (4 or 6 characters, e.g. FN31 or FN31pr) are set under
-Settings → Station & Log; the app asks for them on first start. They are
+ChatterGram is for amateur radio (ham) only. On first start (and again if
+its wording changes) the app shows an operator responsibility notice: you
+transmit only as your license and your country's rules allow, and you are
+responsible for every transmission. Accept to continue; Decline quits. It
+can be reread from Help → Operator Responsibility (Android: menu →
+Operator responsibility). Transmitting (Transmit, Ping,
+`<TX>`/`<PING>` macros) is locked until your call sign is set under
+Settings → Station & Log; the app asks for it on first start. The grid square
+(4 or 6 characters, e.g. FN31 or FN31pr) is optional; it fills `<MYGRID>`
+and the ADIF log's MY_GRIDSQUARE. Both are
 saved with the other settings (on Linux in
 `~/.config/ChatterGram/ChatterGram.conf`, on macOS in
 `~/Library/Preferences/org.chattergram.ChatterGram.plist`).
@@ -202,6 +208,15 @@ and released after the tail (default 100 ms). PTT is also released when you
 stop a transmission, when the app quits, and if playback runs more than 5 s
 past its expected end. With PTT in use the leading noise can be shortened.
 Select the interface's sound card as both the input and output device.
+
+A selected device is never silently replaced by the computer's own
+microphone or speakers. If the input device is unplugged, or stops
+delivering sound (for instance after the computer slept), the indicator
+shows NO INPUT and the app reopens it as soon as it is back. If the output
+device is missing, nothing is sent and the radio is not keyed. While the app
+is open it keeps the computer from going to sleep on its own (Settings →
+Audio → "Keep the computer awake"); the screen saver and display sleep still
+work.
 
 On Linux, serial ports need membership in the `dialout` group and CM108
 devices a udev rule, e.g. `/etc/udev/rules.d/99-chattergram-ptt.rules`:

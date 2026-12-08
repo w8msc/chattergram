@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'app_state.dart';
 import 'macros_screen.dart';
+import 'notice_screen.dart';
 import 'qso_sheet.dart';
 import 'version.dart';
 import 'native.dart';
@@ -431,6 +432,8 @@ class _ChatScreenState extends State<ChatScreen> {
                       _shareAdif();
                     case 'quit':
                       _quit();
+                    case 'notice':
+                      showNotice(context, state.engine.operatorNotice);
                     case 'about':
                       showAboutDialog(
                         context: context,
@@ -460,6 +463,10 @@ class _ChatScreenState extends State<ChatScreen> {
                   const PopupMenuItem(
                     value: 'adif',
                     child: Text('Share ADIF log'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'notice',
+                    child: Text('Operator responsibility'),
                   ),
                   const PopupMenuItem(value: 'about', child: Text('About')),
                   const PopupMenuDivider(),
@@ -886,9 +893,7 @@ class _ComposeBar extends StatelessWidget {
               textCapitalization: TextCapitalization.sentences,
               keyboardType: TextInputType.multiline,
               decoration: InputDecoration(
-                hintText: locked
-                    ? 'Set your call sign and grid to transmit'
-                    : 'Message',
+                hintText: locked ? 'Set your call sign to transmit' : 'Message',
                 helperText: counter,
                 helperStyle: TextStyle(
                   color: parts > 1 ? scheme.tertiary : null,

@@ -90,4 +90,17 @@ void main() {
       isNotNull,
     );
   }, skip: missing ? 'build $path first' : false);
+
+  test('operator notice comes from the shared core', () {
+    final engine = ModemEngine(library: DynamicLibrary.open(path));
+    final n = engine.operatorNotice;
+    expect(n.version, greaterThanOrEqualTo(1));
+    expect(n.title, 'Amateur radio use only');
+    expect(n.points.length, 3);
+    expect(n.points.first, startsWith('You will transmit only'));
+    expect(n.closing, contains('receives only'));
+    for (final word in ['FCC', 'ARRL', 'Part 97']) {
+      expect('${n.intro} ${n.points.join(' ')}', isNot(contains(word)));
+    }
+  }, skip: missing ? 'build $path first' : false);
 }

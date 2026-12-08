@@ -108,6 +108,14 @@ CG_EXPORT int32_t cg_adif_bands(char *out, int32_t size);
 // The ADIF band of a frequency, e.g. "2m" for 145.5; empty if outside.
 CG_EXPORT int32_t cg_adif_band(double mhz, char *out, int32_t size);
 
+// The operator's responsibility notice (core/operator_notice), shown at
+// first start. Parts: 0 title, 1 intro, 2 points (one per line), 3 closing.
+// Copies the part into `out` and returns its length (without the NUL).
+CG_EXPORT int32_t cg_operator_notice(int32_t part, char *out, int32_t size);
+
+// The notice's version; raised when its wording changes.
+CG_EXPORT int32_t cg_operator_notice_version(void);
+
 // 1 if the call sign can be transmitted.
 CG_EXPORT int32_t cg_valid_call(const char *call_sign);
 

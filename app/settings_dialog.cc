@@ -113,7 +113,7 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	my_grid = new QLineEdit(s.my_grid, station);
 	my_grid->setValidator(new QRegularExpressionValidator(
 		QRegularExpression("([A-Ra-r]{2}([0-9]{2}([A-Xa-x]{2}([0-9]{2})?)?)?)?"), my_grid));
-	my_grid->setPlaceholderText(tr("required, e.g. FN31 or JO62qm"));
+	my_grid->setPlaceholderText(tr("optional, e.g. FN31 or JO62qm"));
 	station_form->addRow(tr("Grid square:"), my_grid);
 	station_hint = new QLabel(station);
 	station_hint->setWordWrap(true);
@@ -170,6 +170,11 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	rx_form->addRow(tr("Sample rate:"), in_rate);
 	in_channel = channel_combo(s.input.channel, true, rx);
 	rx_form->addRow(tr("Channel:"), in_channel);
+	keep_awake = new QCheckBox(tr("Keep the computer awake while ChatterGram is open"), rx);
+	keep_awake->setChecked(s.keep_awake);
+	keep_awake->setToolTip(tr("Sleep stops all audio, so messages would be missed, and USB radio "
+		"interfaces don't always recover from it. The screen saver and display sleep still work."));
+	rx_form->addRow(QString(), keep_awake);
 	audio_page->addWidget(rx);
 
 	{
@@ -333,19 +338,20 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
 	connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 	// Both may be left empty so other settings can still be saved, but
-	// transmitting stays locked until they are filled in.
+	// transmitting stays locked until the call sign is filled in. The grid
+	// square is optional.
 	auto validate = [this, buttons] {
 		QString call = call_sign->text().trimmed();
 		QString grid = my_grid->text();
 		bool call_ok = validate_call_sign(call.toStdString()).empty();
 		bool grid_ok = valid_station_grid(grid);
 		buttons->button(QDialogButtonBox::Ok)->setEnabled((call.isEmpty() || call_ok) && (grid.isEmpty() || grid_ok));
-		if (call_ok && grid_ok) {
+		if (call_ok && (grid.isEmpty() || grid_ok)) {
 			station_hint->setText(tr("Transmitting is unlocked."));
 			station_hint->setStyleSheet(QString());
 		} else {
-			station_hint->setText(tr("Your call sign and grid square (4 or 6 characters) are required "
-				"before ChatterGram will transmit."));
+			station_hint->setText(tr("Your call sign is required before ChatterGram will transmit. "
+				"The grid square is optional (4 or 6 characters)."));
 			station_hint->setStyleSheet(QStringLiteral("QLabel { color: #c62828; }"));
 		}
 	};
@@ -410,6 +416,7 @@ Settings SettingsDialog::settings() const {
 	s.carrier_frequency = carrier->value() - carrier->value() % 50;
 	s.noise_symbols = noise->currentData().toInt();
 	s.fancy_header = fancy->isChecked();
+	s.keep_awake = keep_awake->isChecked();
 	s.input.device = in_device->currentData().toString();
 	s.input.rate = in_rate->currentData().toInt();
 	s.input.channel = static_cast<Channel>(in_channel->currentData().toInt());
