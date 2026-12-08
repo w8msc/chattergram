@@ -1,4 +1,4 @@
-# ChatterGram (macOS / Linux)
+# ChatterGram (macOS / Linux / Android)
 
 ChatterGram sends and receives short UTF-8 text messages over audio, with a
 receive/transmit layout, macros, band presets and ADIF QSO logging for
