@@ -17,19 +17,26 @@ Radios tested with ChatterGram, how to connect them, and recommended settings.
   - [Custom TTL wiring](#custom-ttl-wiring)
   - [Mini-DIN data port](#mini-din-data-port)
 - [K1 connector pinout](#k1-connector-pinout)
+  - [Seating the plug fully](#seating-the-plug-fully)
 - [Setting levels](#setting-levels)
 - [Adding a radio](#adding-a-radio)
 - [Sources](#sources)
 
 ## Tested radios
 
-✅ works · ❌ tried, does not work · – not tested · n/a doesn't fit this radio. Only results from real tests
-go in this table.
+✅ works · ❌ tried, does not work · 🚧 work in progress, not reliable yet · – not tested · n/a
+doesn't fit this radio. Only results from real tests go in this table.
+
+> **Right now the only reliable method is the air gap.** The AIOC is a work
+> in progress on every radio: its K1 plug has to be seated exactly (see
+> [Seating the plug fully](#seating-the-plug-fully)), its PTT has not keyed a
+> tested radio usefully, and transmit levels with VOX are still being worked
+> out.
 
 | Radio | Air gap RX | Air gap TX | AIOC | DigiRig | Custom TTL |
 |---|:---:|:---:|:---:|:---:|:---:|
-| [Baofeng Mini 5](#baofeng-mini-5) | ✅ | ✅ | ✅ TX with VOX | – | – |
-| [Wouxun KG-Q10H](#wouxun-kg-q10h) | – | – | ✅ VOX only | – | – |
+| [Baofeng Mini 5](#baofeng-mini-5) | ✅ | ✅ | 🚧 TX with VOX | – | – |
+| [Wouxun KG-Q10H](#wouxun-kg-q10h) | – | – | 🚧 VOX only | – | – |
 | [Kenwood TM-V71A](#kenwood-tm-v71a) | – | – | n/a | – | n/a |
 | [Yaesu FTM-100DR](#yaesu-ftm-100dr) | – | – | n/a | – | n/a |
 | [Yaesu FT-65R](#yaesu-ft-65r) | – | – | n/a | – | n/a |
@@ -37,6 +44,7 @@ go in this table.
 ### Baofeng Mini 5
 
 - Connector: K1 (recessed socket)
+- AIOC: 🚧 work in progress; use the air gap
 - Tested with: ChatterGram 0.1.34-dev, desktop (macOS), 2026-12-08
 
 | Connection | RX | TX | PTT method | Notes |
@@ -48,7 +56,8 @@ go in this table.
 With the AIOC, use the radio's VOX: set ChatterGram's PTT method to **None
 (use the radio's VOX)** and turn VOX on in the radio. The recessed socket may
 keep the AIOC from seating fully (see Digirig's forum, "UV-5R Mini Cable
-Fit").
+Fit", and [Seating the plug fully](#seating-the-plug-fully)); the CM108 result
+above (keys, but no audio) is what a partly seated plug looks like.
 
 | Setting | Value |
 |---|---|
@@ -60,6 +69,9 @@ Fit").
 ### Wouxun KG-Q10H
 
 - Connector: K1
+- AIOC: 🚧 work in progress; use the air gap. On 2026-12-11 (Android) VOX
+  keyed the radio only with the AIOC pressed in hard and the phone's media
+  volume near full; at 12 of 15 it no longer keyed with VOX at 5
 - Tested with: ChatterGram 0.1.34-dev, desktop (macOS), 2026-12-08
 
 | Connection | RX | TX | PTT method | Notes |
@@ -67,11 +79,17 @@ Fit").
 | AIOC | ✅ | ✅ | VOX | Received messages decode. Transmit works with the radio's VOX |
 | AIOC | – | ❌ | CM108 | The AIOC's LED shows PTT on, but the radio does not key |
 
-The AIOC does not key this radio, so use the radio's VOX: set ChatterGram's
-PTT method to **None (use the radio's VOX)** and turn VOX on in the radio.
-Why the AIOC's PTT doesn't key it is not known yet. Digirig lists the KG-Q10H
-as compatible only with Digirig Mobile 1.6 or later, which suggests this radio
-needs different PTT wiring than a Baofeng.
+The AIOC fits this radio's socket very tightly: on 2026-12-11 (Android, AIOC
+selected under Settings → Audio) transmit worked only while the AIOC was
+pressed hard against the radio; receive worked without. See [Seating the plug
+fully](#seating-the-plug-fully).
+
+Until then, use the radio's VOX: set ChatterGram's PTT method to **None (use
+the radio's VOX)** and turn VOX on in the radio. The CM108 PTT failure above
+may have the same cause (PTT is on the 3.5 mm plug) and needs a retest with
+the AIOC fully seated. Digirig lists the KG-Q10H as compatible only with
+Digirig Mobile 1.6 or later, which may also point to a fit or wiring
+difference.
 
 | Setting | Value |
 |---|---|
@@ -168,8 +186,8 @@ needs different PTT wiring than a Baofeng.
 
 | Method | Extra hardware | Keys the radio | Desktop and CLI | Android |
 |---|---|---|---|---|
-| Air gap | None | By hand or VOX | Yes | Yes |
-| AIOC | AIOC, USB-C cable | CM108 or serial DTR | Yes | No PTT yet |
+| Air gap | None | By hand or VOX | Yes | Yes (**the only reliable method now**) |
+| AIOC 🚧 | AIOC, USB-C cable | CM108 or serial DTR | Yes | No PTT yet |
 | DigiRig | DigiRig, radio cable | Serial RTS | Yes | No PTT yet |
 | Custom TTL | USB serial adapter, sound card, parts | Serial RTS or DTR | Yes | No PTT yet |
 
@@ -203,6 +221,11 @@ microphone unprocessed.
 
 ### AIOC
 
+> 🚧 **Work in progress on all radios.** Use the [air gap](#air-gap) for
+> anything that has to work. Results so far: receive works; transmit works
+> only with the radio's VOX and the plug pushed fully in, and the right
+> levels are still being found.
+
 The [All-In-One-Cable](https://github.com/skuep/AIOC) plugs into a K1 socket
 and provides a sound card and PTT over one USB-C cable.
 
@@ -210,6 +233,8 @@ and provides a sound card and PTT over one USB-C cable.
 2. Connect it to the computer with a USB-C cable, then turn on the radio.
 3. Select the AIOC as input and output device, at **48000 Hz** (its preferred
    rate).
+   Push the AIOC fully into the radio: a plug that isn't fully seated can
+   receive but not transmit (see [Seating the plug fully](#seating-the-plug-fully)).
 4. Under Settings → PTT choose one of:
 
 | PTT method | Port | Notes |
@@ -345,6 +370,25 @@ plugs that look alike with different wiring: check before connecting.
 The radio transmits when the 3.5 mm sleeve is connected to the 2.5 mm sleeve,
 so **the 3.5 mm sleeve is not ground.** Tying it to ground keys the radio
 continuously.
+
+### Seating the plug fully
+
+K1 adapters such as the AIOC have very little tolerance: **both plugs must be
+pushed all the way into the radio.** A plug that is almost in still makes
+some contacts and not others, which looks like a software or level problem:
+
+- **Receive works, transmit does not:** the speaker contacts (2.5 mm plug)
+  touch, the mic and PTT contacts (3.5 mm plug) don't. The radio never hears
+  the audio, so VOX doesn't trigger, however loud the computer or phone is.
+- **The radio keys but sends nothing:** PTT touches, mic + does not.
+- **PTT does nothing** although the AIOC's LED shows it on.
+
+Check by pressing the adapter firmly against the radio while transmitting: if
+it works only then, the plug isn't seated. A recessed socket, the radio's case
+or a belt clip can stop the adapter's body before the plugs are fully in. A
+short K1 extension cable (male to female) between radio and adapter usually
+fits; otherwise remove what blocks it, or hold the adapter in with a strap.
+This applies to every radio with a K1 socket.
 
 ## Setting levels
 
