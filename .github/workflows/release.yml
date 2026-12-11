@@ -1,0 +1,52 @@
+# Builds the Linux AppImage and publishes it as a GitHub release.
+# Run by hand: Actions > Release > Run workflow (pick the branch, usually
+# main). The release and its tag (v<version>) are named from
+# tools/version.sh at that commit; versions are never typed by hand.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the release and its tag
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # tools/version.sh counts commits
+
+      - name: Version
+        id: version
+        run: |
+          version=$(tools/version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::Release v$version already exists: commit something first"
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Built inside Debian 12 so the AppImage runs on it and anything newer.
+      - name: Build AppImage
+        run: tools/build-appimage.sh --docker
+
+      - name: Publish release
+        run: |
+          v=${{ steps.version.outputs.version }}
+          cat > notes.md <<EOF
+          ChatterGram $v, for licensed amateur radio operators only.
+
+          **Linux (x86-64):** download \`ChatterGram-$v-x86_64.AppImage\`, make it executable
+          (\`chmod +x ChatterGram-$v-x86_64.AppImage\`, or Properties > Permissions in the file
+          manager) and run it. Needs Debian 12, Ubuntu 24.04 or a similar or newer distribution.
+          Licenses: \`LICENSE\` and \`THIRD_PARTY_NOTICES.md\` in the source, also inside the AppImage.
+          EOF
+          gh release create "v$v" --target "$GITHUB_SHA" --title "ChatterGram $v" \
+            --notes-file notes.md --prerelease \
+            "build-linux/ChatterGram-$v-x86_64.AppImage"
+        env:
+          GH_TOKEN: ${{ github.token }}

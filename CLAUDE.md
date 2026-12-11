@@ -24,6 +24,12 @@ layout; this file holds the conventions to follow on every machine.
     cmake -S mobile/native -B build-ffi && cmake --build build-ffi -j   # for Dart FFI tests
     (cd mobile && flutter analyze && flutter test)
     tools/build-android.sh [install]                       # APK; install = USB phone
+    tools/build-appimage.sh --docker                       # Linux AppImage (Debian 12)
+
+Releases: `.github/workflows/release.yml`, run by hand from the Actions tab,
+publishes the AppImage as a prerelease tagged `v<version>`. The repo stays
+private and no public release is made until the owner says so (the Android
+release signing key is undecided).
 
 All tests must pass and `flutter analyze` must be clean before handing over
 a change. Format Dart with `dart format lib test`. Flutter 3.50 moved Material
