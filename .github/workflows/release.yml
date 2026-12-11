@@ -1,12 +1,12 @@
-# Builds the Linux .deb packages, AppImage and Flatpak and the signed Android APK and publishes them as a GitHub release.
+# Builds the Linux .deb packages, AppImage and Flatpak, the macOS .dmg and the signed Android APK and publishes them as a GitHub release.
 # Run by hand: Actions > Release > Run workflow, pick the branch (usually
 # main) and type the new version, or `gh workflow run release.yml -f
 # version=0.2.0`. This is the only place a version is chosen: the workflow
 # tags the commit v<version> and tools/version.sh reads it from that tag.
 #
-# Linux and Android build on separate runners (one runner's disk is too
-# small for both); the tag is pushed and the release made only when both
-# have built.
+# Linux, Android and macOS build on separate runners (one runner's disk is
+# too small for all of them); the tag is pushed and the release made only
+# when all have built.
 name: Release
 
 on:
@@ -135,8 +135,43 @@ jobs:
           if-no-files-found: error
           path: build-android/ChatterGram-${{ env.VERSION }}.apk
 
+  # Universal .dmg (Apple Silicon and Intel) with Qt inside, signed ad hoc:
+  # without an Apple Developer ID, macOS asks to confirm the first start.
+  # Qt from qt.io (not Homebrew's), so it runs on older macOS versions too.
+  macos:
+    needs: version
+    runs-on: macos-15
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Tag
+        run: |
+          git tag "v$VERSION"
+          test "$(tools/version.sh)" = "$VERSION"
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          host: mac
+          target: desktop
+          arch: clang_64
+          cache: true
+
+      - name: Build .dmg
+        run: QT_DIR="$QT_ROOT_DIR" ARCHS="arm64;x86_64" tools/build-macos.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          if-no-files-found: error
+          path: build-macos/ChatterGram-${{ env.VERSION }}.dmg
+
   publish:
-    needs: [version, linux, android]
+    needs: [version, linux, android, macos]
     runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -164,6 +199,11 @@ jobs:
           \`ChatterGram-${v}.apk\` and open it; allow installing from your browser
           or Files app when asked. It installs over an earlier release and keeps
           your settings. Step by step: [INSTALL.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/INSTALL.md).
+
+          **macOS (Apple Silicon and Intel):** download \`ChatterGram-${v}.dmg\`, open it
+          and drag ChatterGram to Applications. The app is not signed by Apple, so the
+          first start is blocked: open it once, then choose System Settings > Privacy &
+          Security > Open Anyway.
 
           **Linux (x86-64):** download the \`.deb\` for your system and install it with
           \`sudo apt install ./chattergram_${v}_<system>_amd64.deb\` (or open it in your
@@ -195,6 +235,7 @@ jobs:
           gh release create "v$v" --verify-tag --title "ChatterGram $v" \
             --notes-file notes.md --prerelease \
             dist/build-deb/*.deb "dist/build-linux/ChatterGram-$v-x86_64.AppImage" \
-            "dist/build-flatpak/ChatterGram-$v-x86_64.flatpak" "dist/ChatterGram-$v.apk"
+            "dist/build-flatpak/ChatterGram-$v-x86_64.flatpak" "dist/ChatterGram-$v.apk" \
+            "dist/ChatterGram-$v.dmg"
         env:
           GH_TOKEN: ${{ github.token }}

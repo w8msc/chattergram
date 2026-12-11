@@ -11,6 +11,7 @@ instructions are for using the app; to build it yourself, start with "Get the so
 
 - [Android](#android)
 - [Linux](#linux)
+- [macOS](#macos)
 - [After installing](#after-installing)
 
 ## Android
@@ -125,9 +126,29 @@ yourself to the `dialout` group and log out and back in:
 CM108-style PTT (AIOC in its default mode) needs access to the `hidraw`
 device; see [RADIOS.md](RADIOS.md).
 
+## macOS
+
+One download, `ChatterGram-<version>.dmg`, runs on Apple Silicon and Intel
+Macs.
+
+1. Open the `.dmg` and drag **ChatterGram** onto **Applications**.
+2. Open ChatterGram from Applications. The app is not signed by Apple, so
+   macOS blocks the first start with a message that it *could not verify*
+   the app. Click **Done** (not Move to Trash).
+3. Open **System Settings → Privacy & Security**, scroll down to the message
+   about ChatterGram and click **Open Anyway**, then confirm with your
+   password. After that it opens normally.
+
+To update, drag the newer version onto Applications and replace the old
+one; settings are kept. To remove it, drag ChatterGram from Applications
+to the Trash.
+
+For radio interfaces, macOS names serial ports `/dev/cu.usbserial-*` (or
+`/dev/cu.usbmodem*` for the AIOC); see [RADIOS.md](RADIOS.md).
+
 ## After installing
 
-1. **Allow the microphone** when asked (Android). The app listens to the radio
+1. **Allow the microphone** when asked (Android and macOS). The app listens to the radio
    through it.
 2. **Read the operator notice.** You are responsible for following your
    license's rules; you can reread it later from the Help menu.
