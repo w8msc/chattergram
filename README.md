@@ -4,6 +4,9 @@
 > and tested, may have bugs, and may change without notice. It is provided
 > as is, without warranty of any kind; use it at your own risk.
 
+Available for Linux, macOS and Android. **Windows and iPhone (iOS)
+versions are planned for the future** and not available yet.
+
 **To install the app, see [INSTALL.md](INSTALL.md).** This page covers
 building it from source ([Build](#build)), using it ([App](#app): bands,
 the signal, logging, push to talk), the command-line tool ([CLI](#cli)) and
@@ -182,8 +185,10 @@ saved with the other settings (on Linux in
 `~/Library/Preferences/org.chattergram.ChatterGram.plist`).
 
 Macro tags: `<MYCALL>` `<CALL>` `<MYGRID>` `<MYGRID4>` `<TIME>` `<UTC>` `<DATE>` `<UDATE>` `<RXMSG>`
-insert text; `<CLEAR>` empties the transmit pane first, `<TX>` transmits it,
-`<PING>` sends a ping. Unknown tags are left as typed.
+insert text (all times and dates in UTC); `<CLEAR>` empties the transmit
+pane first, `<TX>` transmits it, `<PING>` sends a ping, `<RESET_QSO>` clears
+the QSO fields (call, grid, RST, date and times) after the macro's text is
+filled in. Unknown tags are left as typed.
 
 Settings → Appearance switches between the system's light/dark mode, Light
 and Dark. Where the desktop ignores the request (some Linux desktops), or
@@ -263,15 +268,21 @@ amateur band above it.
   plus the noise lead-in, so it shares a simplex frequency well with
   other users.
 
-### ADIF log
+### QSO logging (ADIF)
 
-The QSO row under the top bar holds the date, start and end time (UTC) of
-the current contact. Exchanging a message with the other station fills in
-the date and start time and moves the end time forward; Now buttons and
-manual edits work too. RST sent/received and their grid square are
-optional. Log QSO (Cmd/Ctrl+L) writes one record with QSO_DATE, TIME_ON,
-QSO_DATE_OFF, TIME_OFF, RST_SENT, RST_RCVD and GRIDSQUARE, then clears the
-call and all QSO fields. Optionally (off by default, since it would duplicate logged QSOs)
+The QSO row under the top bar holds the date, start and end time of the
+current contact, always in UTC. Choosing a caller (clicking their call
+in a received message) sets the date and start time to now. Once the other
+station's call is set, exchanging a
+message with them fills in the date and start time and moves the end time
+forward; Now buttons and manual edits work too. Sending a CQ clears the
+other station's call, since it starts a new contact. RST sent/received and
+their grid square are always optional. Log QSO (Cmd/Ctrl+L) ends the QSO
+at that moment: it sets the end date and time to now (and the date and
+start too, if they are blank), then writes one record with QSO_DATE,
+TIME_ON, QSO_DATE_OFF, TIME_OFF, RST_SENT, RST_RCVD and GRIDSQUARE and
+clears the call and all QSO fields. The Android app's Log QSO sheet does
+the same. Optionally (off by default, since it would duplicate logged QSOs)
 every received message can be logged as well. Records go to an ADIF 3.1.8
 ADIF file, by default
 `~/Documents/ChatterGram/chattergram.adif` (Settings → Station & Log; File →
@@ -279,6 +290,32 @@ Show ADIF Log File). Records use `MODE` `OFDM` without `SUBMODE`, since ADIF
 3.1.8 defines no submode for it. The message goes in `COMMENT`,
 transliterated to ASCII because ADIF files are ASCII only. `FREQ`/`BAND` and
 `MY_GRIDSQUARE` are written when set.
+
+#### Their grid square, read from their messages
+
+When a message arrives from the other station (the call in the QSO row),
+ChatterGram looks in it for the grid square they report and fills in their
+grid, replacing what was there: their own report beats a guess or a typo.
+Both apps use the same rule, `grid_in_message()` in `core/adif.cc`:
+
+- It must follow the word **grid**, **grid square** or **gridsquare**, in
+  any case, separated from it only by spaces or a colon:
+  `grid EN82`, `GRID SQUARE fn31pr`, `gridsquare: JO62`.
+- It must be **4 or 6 characters** and a real Maidenhead locator: two letters
+  A-R, two digits, then optionally two letters A-X. It must end there
+  (a space, punctuation or the end of the message), so `grid EN82.` counts
+  and `grid EN82q` does not.
+- The first grid that qualifies is used, written in the usual form (`EN82`,
+  `FN31pr`).
+- Not detected: a grid not directly after the word (`my grid is EN82`,
+  `EN82 grid`), other words that start with grid (`gridlock`), 2- or
+  8-character locators, and messages from any station other than the one
+  in the QSO row.
+
+The default macros already send it in this form (`… grid <MYGRID4>.`), so two
+ChatterGram stations fill in each other's grid automatically. When typing
+a message by hand, send your grid the same way (the word grid, then the
+locator) so the other station's ChatterGram picks it up.
 
 ### Message log
 

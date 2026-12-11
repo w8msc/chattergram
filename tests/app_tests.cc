@@ -29,6 +29,7 @@ Optionally pass a path to save a screenshot of the main window.
 #include "appearance.hh"
 #include "macros.hh"
 #include "rx_view.hh"
+#include "rx_view.hh"
 #include "keep_awake.hh"
 #include "main_window.hh"
 #include "modem_worker.hh"
@@ -68,6 +69,15 @@ void test_macros() {
 	r = expand_macro("<CLEAR>CQ de <MYCALL> <FOO> a<b <TX><PING>", ctx);
 	CHECK(r.text == "CQ de N0CALL <FOO> a<b ", "unknown tags not kept: '%s'", qPrintable(r.text));
 	CHECK(r.transmit && r.ping && r.clear, "action tags not detected");
+
+	r = expand_macro("73 <CALL><reset_qso><RESET_QSOX>", ctx);
+	CHECK(r.reset_qso && !r.clear && r.text == "73 DL1ABC<RESET_QSOX>", "RESET_QSO: '%s'", qPrintable(r.text));
+
+	// Every time is UTC, even from a local clock (UTC+5 here).
+	MacroContext east = ctx;
+	east.now = QDateTime(QDate(2026, 11, 28), QTime(2, 5), QTimeZone(5 * 3600));
+	r = expand_macro("<TIME> <DATE> <UTC> <UDATE>", east);
+	CHECK(r.text == "21:05 2026-11-27 21:05Z 2026-11-27", "times not UTC: '%s'", qPrintable(r.text));
 
 	r = expand_macro("QTH <MYGRID>, <mygrid4>; <MYGRID5>", ctx);
 	CHECK(r.text == "QTH FN31pr, FN31; <MYGRID5>", "grid tags: '%s'", qPrintable(r.text));
@@ -182,6 +192,11 @@ void test_qso_time_entry() {
 	CHECK(normalize_qso_time("14:30") == "14:30:00", "hh:mm");
 	CHECK(normalize_qso_time("14:30:05") == "14:30:05", "time kept");
 	CHECK(normalize_qso_time("143") == "143" && normalize_qso_time("").isEmpty(), "partial time changed");
+
+	for (const char *t : {"CQ CQ CQ de W8MSC W8MSC pse k", "cq dx", "  CQ", "CQ,CQ de N0CALL"})
+		CHECK(is_cq_call(t), "not a CQ: '%s'", t);
+	for (const char *t : {"W8MSC de N8SL CQ?", "CQD", "QCQ", "", "N8SL de W8MSC: thanks, 73!"})
+		CHECK(!is_cq_call(t), "taken as a CQ: '%s'", t);
 }
 
 void test_station_required() {
@@ -531,14 +546,27 @@ int main(int argc, char **argv) {
 			CHECK(adi.contains("<GRIDSQUARE:6>JO62qm <RST_SENT:2>59 <RST_RCVD:3>-12"), "rst/grid: %s", qPrintable(adi));
 			CHECK(rst_sent && rst_sent->text().isEmpty() && rst_rcvd->text().isEmpty() && grid->text().isEmpty(),
 				"RST/grid not cleared");
+			// The QSO ends when Log QSO is clicked, whatever End held.
+			QString today = QDateTime::currentDateTimeUtc().date().toString("yyyyMMdd");
 			CHECK(adi.contains("<CALL:6>DL1ABC <QSO_DATE:8>20261127 <TIME_ON:6>235830 "
-				"<QSO_DATE_OFF:8>20261128 <TIME_OFF:6>000310 <MODE:4>OFDM"), "QSO record: %s", qPrintable(adi));
+				"<QSO_DATE_OFF:8>" + today + " <TIME_OFF:6>") && !adi.contains("000310"),
+				"QSO record: %s", qPrintable(adi));
+			CHECK(adi.contains("<MODE:4>OFDM"), "mode missing: %s", qPrintable(adi));
 			CHECK(adi.contains("<BAND:2>2m") && adi.contains("<FREQ:5>145.7"), "band/freq missing: %s", qPrintable(adi));
 			CHECK(adi.contains("<STATION_CALLSIGN:6>N0CALL"), "station call missing");
 			CHECK(other->text().isEmpty() && date->text().isEmpty() && start->text().isEmpty() && end->text().isEmpty(),
 				"fields not cleared: '%s' '%s' '%s' '%s'", qPrintable(other->text()), qPrintable(date->text()),
 				qPrintable(start->text()), qPrintable(end->text()));
-			CHECK(rx && rx->toPlainText().contains("QSO logged, 2026-11-27 23:58-00:03 UTC"), "no confirmation in receive pane");
+			CHECK(rx && rx->toPlainText().contains("QSO logged, 2026-11-27 23:58-"), "no confirmation in receive pane");
+
+			// No date or times at all: the QSO is logged as starting and
+			// ending now, and without a grid square (always optional).
+			other->setText("K1ABC");
+			log_button->click();
+			adi = read_log();
+			CHECK(adi.contains("<CALL:5>K1ABC <QSO_DATE:8>" + today) && other->text().isEmpty(),
+				"QSO without times not logged: %s", qPrintable(adi));
+			CHECK(adi.count("<GRIDSQUARE:") == 1, "grid written without one entered: %s", qPrintable(adi));
 
 			// Bad time is refused and nothing more is written.
 			other->setText("G4XYZ");
@@ -546,6 +574,25 @@ int main(int argc, char **argv) {
 			start->setText("25:00:00");
 			log_button->click();
 			CHECK(!read_log().contains("G4XYZ") && other->text() == "G4XYZ", "invalid time accepted");
+			// Clicking a caller's call starts the QSO now, in UTC; the same
+			// caller again keeps that start.
+			auto *rx_view = window.findChild<RxView *>();
+			CHECK(rx_view, "receive view missing");
+			if (rx_view) {
+				other->clear();
+				date->clear();
+				start->clear();
+				emit rx_view->callClicked("N8SL");
+				QDateTime now = QDateTime::currentDateTimeUtc();
+				CHECK(other->text() == "N8SL" && date->text() == now.date().toString("yyyy-MM-dd")
+					&& std::abs(QTime::fromString(start->text(), "HH:mm:ss").secsTo(now.time())) < 5,
+					"caller didn't start the QSO: %s %s", qPrintable(date->text()), qPrintable(start->text()));
+				start->setText("12:00:00");
+				emit rx_view->callClicked("N8SL");
+				CHECK(start->text() == "12:00:00", "same caller restarted the QSO");
+				emit rx_view->callClicked("K1ABC");
+				CHECK(other->text() == "K1ABC" && start->text() != "12:00:00", "new caller kept the old start");
+			}
 			other->setText("DL1ABC");
 			QFile::remove("app_test_log.adif");
 			QFile::remove("chattergram-messages.txt");

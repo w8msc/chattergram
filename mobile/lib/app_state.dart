@@ -163,8 +163,8 @@ class AppState extends ChangeNotifier {
     if (grid.isNotEmpty && !validTheirGrid(grid)) {
       return 'Their grid square needs 2, 4 or 6 characters, e.g. JO62qm';
     }
-    // A QSO running past midnight UTC ends on the next day.
-    if (end.isBefore(start)) end = end.add(const Duration(days: 1));
+    // A start typed in the future: the QSO can't end before it began.
+    if (end.isBefore(start)) end = start;
     final file = await adifFile();
     final error = engine.adifAppend(
       file.path,
@@ -233,6 +233,17 @@ class AppState extends ChangeNotifier {
   void setOtherCall(String call) {
     otherCall = call.trim().toUpperCase();
     notifyListeners();
+  }
+
+  /// A caller chosen from a received message: a new caller starts the QSO
+  /// now (UTC); choosing the same one again keeps the start already set.
+  void selectCaller(String call) {
+    final c = call.trim().toUpperCase();
+    if (c != otherCall || qsoStart == null) {
+      qsoStart = DateTime.now().toUtc();
+      qsoEnd = null;
+    }
+    setOtherCall(c);
   }
 
   Future<void> saveSettings() async {
@@ -323,6 +334,11 @@ class AppState extends ChangeNotifier {
       o.info,
       utf8.decode(o.payload, allowMalformed: true),
     );
+    // Calling CQ starts a new contact: forget the last station's call.
+    if (o.call == settings.callSign &&
+        isCqCall(utf8.decode(o.payload, allowMalformed: true))) {
+      otherCall = '';
+    }
     // Our own messages to the other station move the QSO end time.
     if (o.payload.isNotEmpty && o.call == settings.callSign) touchQso();
     // Set right away so a second tap can't race the engine's confirmation.
@@ -356,6 +372,8 @@ class AppState extends ChangeNotifier {
     if (r.missing.isNotEmpty) {
       setStatus('Nothing to insert for ${r.missing.join(', ')}');
     }
+    // After expanding, so <CALL> in the same macro still has the old call.
+    if (r.resetQso) clearQso();
     var text = (r.clear ? '' : current) + r.text;
     if (r.ping) sendPing();
     if (r.transmit && sendText(text)) text = '';
@@ -455,6 +473,15 @@ class AppState extends ChangeNotifier {
         final text = e.text.trim();
         lastMessage = text;
         heard();
+        // The other station's own report of its grid ("grid EN82") fills
+        // their grid square, replacing what was there.
+        if (e.callSign == otherCall) {
+          final grid = engine.gridInMessage(text);
+          if (grid.isNotEmpty && grid != theirGrid) {
+            theirGrid = grid;
+            setStatus('Their grid: $grid');
+          }
+        }
         _log(MessageKind.received, e.callSign, 'Received', text);
     }
   }

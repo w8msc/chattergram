@@ -10,6 +10,9 @@
 #                              Homebrew's libraries only run on the macOS version they
 #                              were built for; use Qt from qt.io to support older ones.
 #   ARCHS                      e.g. "arm64;x86_64" (needs a universal Qt)
+#   MACOS_MIN                  oldest macOS our own code targets (default 12.0, the
+#                              oldest Qt 6.8 supports); the bundle's real minimum is
+#                              the newest of all its parts, Qt included, and is printed
 #   CHATTERGRAM_SIGN_IDENTITY  "Developer ID Application: ..." (default: ad-hoc)
 #   CHATTERGRAM_NOTARY_PROFILE notarytool keychain profile; needs a Developer ID
 set -e
@@ -17,6 +20,7 @@ cd "$(dirname "$0")/.."
 root=$(pwd)
 qt=${QT_DIR:-$(brew --prefix qt)}
 identity=${CHATTERGRAM_SIGN_IDENTITY:--}
+MACOS_MIN=${MACOS_MIN:-12.0}
 version=$(tools/version.sh)
 out=$root/build-macos
 app=$out/ChatterGram.app
@@ -28,7 +32,7 @@ if [ -n "$CHATTERGRAM_NOTARY_PROFILE" ] && [ "$identity" = - ]; then
 fi
 
 cmake -S . -B "$out/cmake" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$qt" \
-	-DCMAKE_OSX_ARCHITECTURES="$ARCHS"
+	-DCMAKE_OSX_ARCHITECTURES="$ARCHS" -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_MIN"
 cmake --build "$out/cmake" -j "$(sysctl -n hw.ncpu)"
 QT_QPA_PLATFORM=offscreen ctest --test-dir "$out/cmake" --output-on-failure
 

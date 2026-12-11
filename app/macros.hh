@@ -6,12 +6,13 @@ replaced when the macro runs; action tags control what happens afterwards:
 
 	<MYCALL>  own call sign            <CALL>  the other station's call sign
 	<MYGRID>  own locator as set       <MYGRID4> own locator, 4 characters
-	<TIME>    local time HH:MM         <UTC>   UTC time HH:MMZ
-	<DATE>    local date YYYY-MM-DD    <UDATE> UTC date YYYY-MM-DD
+	<TIME>    UTC time HH:MM           <UTC>   UTC time HH:MMZ
+	<DATE>    UTC date YYYY-MM-DD      <UDATE> UTC date YYYY-MM-DD
 	<RXMSG>   last received message
 	<TX>      transmit the transmit pane right away
 	<PING>    send a ping
 	<CLEAR>   clear the transmit pane before inserting
+	<RESET_QSO> clear the QSO fields: call, grid, RST, date and times
 
 Unknown tags are left as typed.
 */
@@ -41,7 +42,7 @@ struct MacroContext {
 	QString my_grid;
 	QString their_call;
 	QString last_message;
-	QDateTime now = QDateTime::currentDateTime();
+	QDateTime now = QDateTime::currentDateTimeUtc();
 };
 
 struct MacroResult {
@@ -49,6 +50,7 @@ struct MacroResult {
 	bool transmit = false;
 	bool ping = false;
 	bool clear = false;
+	bool reset_qso = false; // clear the QSO fields (after the text is expanded)
 	QStringList missing; // tags that expanded to nothing, e.g. CALL with no station
 };
 

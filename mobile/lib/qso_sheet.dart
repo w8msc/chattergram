@@ -63,18 +63,27 @@ class _QsoSheetState extends State<QsoSheet> {
   }
 
   Future<void> _log() async {
+    // The QSO ends when it is logged; a blank date or start means it also
+    // started now.
+    final now = DateTime.now().toUtc();
+    final end = DateTime.utc(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      now.minute,
+      now.second,
+    );
+    if (_date_.text.trim().isEmpty) _date_.text = _date(end);
+    if (_start.text.trim().isEmpty) _start.text = _time(end);
+    _end.text = _time(end);
     _date_.text = normalizeQsoDate(_date_.text);
     _start.text = normalizeQsoTime(_start.text);
-    if (_end.text.trim().isEmpty) _end.text = _time(DateTime.now().toUtc());
-    _end.text = normalizeQsoTime(_end.text);
     final start = parseQsoTime(_date_.text, _start.text);
-    final end = parseQsoTime(_date_.text, _end.text);
     String? error;
     if (start == null) {
       error =
           'Enter the date as YYYY-MM-DD and the start time as HH:MM:SS (UTC)';
-    } else if (end == null) {
-      error = 'Enter the end time as HH:MM:SS (UTC)';
     } else {
       error = await state.logQso(
         call: _call.text.trim(),

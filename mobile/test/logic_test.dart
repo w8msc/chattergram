@@ -33,6 +33,24 @@ void main() {
       expect(r.clear && r.transmit && r.ping, isTrue);
     });
 
+    test('RESET_QSO, and every time is UTC', () {
+      var r = expandMacro('73 <CALL><reset_qso><RESET_QSOX>', ctx());
+      expect(r.resetQso && !r.clear, isTrue);
+      expect(r.text, '73 DL1ABC<RESET_QSOX>');
+      // A local clock (here UTC+5 as an offset date) still gives UTC.
+      r = expandMacro(
+        '<TIME> <DATE> <UTC> <UDATE>',
+        MacroContext(
+          myCall: 'N0CALL',
+          myGrid: '',
+          theirCall: '',
+          lastMessage: '',
+          now: DateTime.utc(2026, 11, 27, 21, 5).toLocal(),
+        ),
+      );
+      expect(r.text, '21:05 2026-11-27 21:05Z 2026-11-27');
+    });
+
     test('missing values and unknown tags', () {
       final r = expandMacro(
         '<CALL> de <MYCALL> <FOO> <MYGRID4>',
@@ -115,6 +133,26 @@ void main() {
       expect(parseQsoTime('2026-11-28', '25:00:00'), isNull);
       expect(parseQsoTime('2026-02-30', '12:00:00'), isNull);
       expect(parseQsoTime('2026-11', '12:00:00'), isNull);
+    });
+
+    test('CQ clears the other station (same rule as the desktop)', () {
+      for (final t in [
+        'CQ CQ CQ de W8MSC W8MSC pse k',
+        'cq dx',
+        '  CQ',
+        'CQ,CQ de N0CALL',
+      ]) {
+        expect(isCqCall(t), isTrue, reason: t);
+      }
+      for (final t in [
+        'W8MSC de N8SL CQ?',
+        'CQD',
+        'QCQ',
+        '',
+        'N8SL de W8MSC: thanks, 73!',
+      ]) {
+        expect(isCqCall(t), isFalse, reason: t);
+      }
     });
 
     test('their grid square', () {

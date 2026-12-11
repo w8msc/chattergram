@@ -87,6 +87,11 @@ QString normalize_qso_time(const QString &text) {
 	return digits.left(2) + ':' + digits.mid(2, 2) + ':' + digits.mid(4, 2);
 }
 
+bool is_cq_call(const QString &text) {
+	static const QRegularExpression cq("^\\s*CQ(\\W|$)", QRegularExpression::CaseInsensitiveOption);
+	return cq.match(text).hasMatch();
+}
+
 MainWindow::MainWindow(QWidget *parent)
 	: QMainWindow(parent), settings(Settings::load()), macros(load_macros()) {
 	forget_saved_log();
@@ -467,6 +472,9 @@ void MainWindow::runMacro(int index) {
 		setStatus(tr("Macro F%1: nothing to insert for %2").arg(index + 1).arg(r.missing.join(", ")), true);
 	if (r.clear)
 		tx->clear();
+	// After expanding, so <CALL> in the same macro still has the old call.
+	if (r.reset_qso)
+		clearQso();
 	if (!r.text.isEmpty()) {
 		tx->moveCursor(QTextCursor::End);
 		tx->insertPlainText(r.text);
@@ -602,6 +610,9 @@ void MainWindow::sendNext() {
 	}
 	Outgoing o = queue.takeFirst();
 	log(LogEntry::Kind::Sent, o.call, o.info, QString::fromUtf8(o.payload));
+	// Calling CQ starts a new contact: forget the last station's call.
+	if (o.call == settings.call_sign && is_cq_call(QString::fromUtf8(o.payload)))
+		other_call->clear();
 	// Log our own messages (not pings) against the other station.
 	QString their = other_call->text().trimmed();
 	if (!o.payload.isEmpty() && o.call == settings.call_sign && !their.isEmpty())
@@ -745,7 +756,7 @@ void MainWindow::setStatus(const QString &text, bool temporary) {
 
 void MainWindow::log(LogEntry::Kind kind, const QString &call, const QString &info, const QString &text) {
 	LogEntry e;
-	e.time = QDateTime::currentDateTime();
+	e.time = QDateTime::currentDateTimeUtc();
 	e.kind = kind;
 	e.call = call;
 	e.info = info;
@@ -937,21 +948,24 @@ void MainWindow::logQso() {
 	QString call = other_call->text().trimmed().toUpper();
 	if (!validate_call_sign(call.toStdString()).empty())
 		return fail(other_call, tr("Enter the other station's call sign to log a QSO"));
+	// The QSO ends when it is logged; a blank date or start means it also
+	// started now.
+	QDateTime now = QDateTime::currentDateTimeUtc();
+	now.setTime(QTime(now.time().hour(), now.time().minute(), now.time().second()));
+	if (blank(qso_date))
+		qso_date->setText(now.date().toString("yyyy-MM-dd"));
+	if (blank(qso_start))
+		qso_start->setText(now.time().toString("HH:mm:ss"));
+	qso_end->setText(now.time().toString("HH:mm:ss"));
 	// Ctrl+L doesn't leave the field, so editingFinished may not have run.
 	qso_date->setText(normalize_qso_date(qso_date->text()));
 	qso_start->setText(normalize_qso_time(qso_start->text()));
-	qso_end->setText(normalize_qso_time(qso_end->text()));
 	QDate date = QDate::fromString(qso_date->text(), "yyyy-MM-dd");
 	if (!date.isValid())
 		return fail(qso_date, tr("Enter the QSO date as YYYY-MM-DD (UTC)"));
 	QTime start = QTime::fromString(qso_start->text(), "HH:mm:ss");
 	if (!start.isValid())
 		return fail(qso_start, tr("Enter the start time as HH:MM:SS (UTC)"));
-	if (blank(qso_end))
-		qso_end->setText(QDateTime::currentDateTimeUtc().time().toString("HH:mm:ss"));
-	QTime end = QTime::fromString(qso_end->text(), "HH:mm:ss");
-	if (!end.isValid())
-		return fail(qso_end, tr("Enter the end time as HH:MM:SS (UTC)"));
 	// Normalise the locator to the usual JO62qm form.
 	QString grid = qso_grid->text().trimmed();
 	if (grid.size() >= 2)
@@ -959,9 +973,7 @@ void MainWindow::logQso() {
 	if (!grid.isEmpty() && !valid_gridsquare(grid.toStdString()))
 		return fail(qso_grid, tr("Their grid square needs 2, 4, 6 or 8 characters, e.g. JO62qm"));
 	QDateTime on(date, start, QTimeZone::utc());
-	QDateTime off(date, end, QTimeZone::utc());
-	if (off < on)
-		off = off.addDays(1); // the QSO ran past midnight UTC
+	QDateTime off = now < on ? on : now; // a start typed in the future
 
 	AdifRecord r;
 	r.call = call.toStdString();
@@ -979,14 +991,23 @@ void MainWindow::logQso() {
 		setStatus(tr("ADIF log: %1").arg(QString::fromStdString(err)), true);
 		return;
 	}
-	QString span = tr("%1 %2-%3 UTC").arg(date.toString("yyyy-MM-dd"), start.toString("HH:mm"), end.toString("HH:mm"));
+	QString span = tr("%1 %2-%3 UTC").arg(date.toString("yyyy-MM-dd"), start.toString("HH:mm"), off.time().toString("HH:mm"));
 	log(LogEntry::Kind::Info, call, tr("QSO logged, %1").arg(span));
 	setStatus(tr("Logged QSO with %1, %2").arg(call, span), true);
 	clearQso();
 }
 
 void MainWindow::setOtherStation(const QString &call) {
+	// Choosing a new caller starts the QSO now (UTC); choosing the same
+	// one again keeps the start already set.
+	bool new_station = other_call->text().trimmed().compare(call, Qt::CaseInsensitive) != 0;
 	other_call->setText(call);
+	if (new_station || blank(qso_date) || blank(qso_start)) {
+		QDateTime now = QDateTime::currentDateTimeUtc();
+		qso_date->setText(now.date().toString("yyyy-MM-dd"));
+		qso_start->setText(now.time().toString("HH:mm:ss"));
+		qso_end->clear();
+	}
 	setStatus(tr("Other station: %1").arg(call), true);
 }
 
@@ -1029,6 +1050,15 @@ void MainWindow::onEvent(const Event &ev) {
 			QString text = QString::fromUtf8(ev.payload.data(), ev.payload.size()).trimmed();
 			last_message = text;
 			heard();
+			// The other station's own report of its grid ("grid EN82") fills
+			// their grid square, replacing what was there.
+			if (call == other_call->text().trimmed()) {
+				QString grid = QString::fromStdString(grid_in_message(text.toStdString()));
+				if (!grid.isEmpty() && grid != qso_grid->text()) {
+					qso_grid->setText(grid);
+					setStatus(tr("Their grid: %1").arg(grid), true);
+				}
+			}
 			log(LogEntry::Kind::Received, call, tr("Received"), text);
 			logAdif(call, tr("RX: %1").arg(text));
 			break;

@@ -103,4 +103,14 @@ void main() {
       expect('${n.intro} ${n.points.join(' ')}', isNot(contains(word)));
     }
   }, skip: missing ? 'build $path first' : false);
+
+  test('grid square from a received message (shared core)', () {
+    final engine = ModemEngine(library: DynamicLibrary.open(path));
+    expect(
+      engine.gridInMessage('W8MSC de N8SL: copied you fine, grid EN82.'),
+      'EN82',
+    );
+    expect(engine.gridInMessage('GRID SQUARE fn31PR, 73'), 'FN31pr');
+    expect(engine.gridInMessage('gridlock EN82'), '');
+  }, skip: missing ? 'build $path first' : false);
 }

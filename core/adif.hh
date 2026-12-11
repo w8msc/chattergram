@@ -51,6 +51,12 @@ bool adif_band_known(std::string_view band);
 // True for a 2, 4, 6 or 8 character Maidenhead locator.
 bool valid_gridsquare(std::string_view grid);
 
+// The grid square a message reports: the 4 or 6 characters right after the
+// word "grid", "grid square" or "gridsquare" (any case, then spaces or a
+// colon), e.g. "copied you fine, grid EN82." -> "EN82". Returned in the
+// usual form (JO62qm); empty if the message has none.
+std::string grid_in_message(std::string_view text);
+
 std::string adif_header(std::string_view program_version, std::time_t now);
 
 std::string adif_record(const AdifRecord &record);

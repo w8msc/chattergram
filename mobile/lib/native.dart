@@ -189,7 +189,12 @@ class _Lib {
       operatorNoticeVersion = l
           .lookupFunction<Int32 Function(), int Function()>(
             'cg_operator_notice_version',
-          );
+          ),
+      gridInMessage = l
+          .lookupFunction<
+            Int32 Function(Pointer<Utf8>, Pointer<Uint8>, Int32),
+            int Function(Pointer<Utf8>, Pointer<Uint8>, int)
+          >('cg_grid_in_message');
 
   final int Function(int, Pointer<Utf8>, Pointer<Utf8>) start;
   final void Function() stop;
@@ -220,6 +225,7 @@ class _Lib {
   adifAppend;
   final int Function(Pointer<Uint8>, int) adifBands;
   final int Function(double, Pointer<Uint8>, int) adifBand;
+  final int Function(Pointer<Utf8>, Pointer<Uint8>, int) gridInMessage;
   final int Function(int, Pointer<_CgPreset>, int) bandPresets;
   final int Function(int, Pointer<Uint8>, int) operatorNotice;
   final int Function() operatorNoticeVersion;
@@ -421,6 +427,20 @@ class ModemEngine {
       _lib.adifBand(mhz, out, 16);
       return out.cast<Utf8>().toDartString();
     } finally {
+      calloc.free(out);
+    }
+  }
+
+  /// The grid square a received message reports ("..., grid EN82"), from
+  /// core/adif (the same rule as the desktop); empty if there is none.
+  String gridInMessage(String text) {
+    final t = text.toNativeUtf8();
+    final out = calloc<Uint8>(16);
+    try {
+      _lib.gridInMessage(t, out, 16);
+      return out.cast<Utf8>().toDartString();
+    } finally {
+      calloc.free(t);
       calloc.free(out);
     }
   }

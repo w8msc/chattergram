@@ -359,7 +359,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 leading: const Icon(Icons.person),
                 title: Text('Make ${m.call} the other station'),
                 onTap: () {
-                  state.setOtherCall(m.call);
+                  state.selectCaller(m.call);
                   Navigator.pop(context);
                 },
               ),
@@ -660,8 +660,11 @@ class _OtherStationBar extends StatelessWidget {
   }
 }
 
-String _hms(DateTime t) =>
-    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:${t.second.toString().padLeft(2, '0')}';
+/// Message times, like every time in the app, are UTC.
+String _hms(DateTime time) {
+  final t = time.toUtc();
+  return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:${t.second.toString().padLeft(2, '0')}Z';
+}
 
 class _MessageList extends StatelessWidget {
   const _MessageList({required this.state, required this.onLongPress});

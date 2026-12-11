@@ -16,21 +16,22 @@ const QList<MacroTag> &macro_tags() {
 		{"<CALL>", QT_TRANSLATE_NOOP("Macro", "Other station's call sign")},
 		{"<MYGRID>", QT_TRANSLATE_NOOP("Macro", "Your grid square as set in Settings, e.g. FN31pr")},
 		{"<MYGRID4>", QT_TRANSLATE_NOOP("Macro", "Your grid square, first 4 characters, e.g. FN31")},
-		{"<TIME>", QT_TRANSLATE_NOOP("Macro", "Local time, HH:MM")},
+		{"<TIME>", QT_TRANSLATE_NOOP("Macro", "UTC time, HH:MM")},
 		{"<UTC>", QT_TRANSLATE_NOOP("Macro", "UTC time, HH:MMZ")},
-		{"<DATE>", QT_TRANSLATE_NOOP("Macro", "Local date, YYYY-MM-DD")},
+		{"<DATE>", QT_TRANSLATE_NOOP("Macro", "UTC date, YYYY-MM-DD (same as <UDATE>)")},
 		{"<UDATE>", QT_TRANSLATE_NOOP("Macro", "UTC date, YYYY-MM-DD")},
 		{"<RXMSG>", QT_TRANSLATE_NOOP("Macro", "Last received message")},
 		{"<CLEAR>", QT_TRANSLATE_NOOP("Macro", "Clear the transmit pane first")},
 		{"<TX>", QT_TRANSLATE_NOOP("Macro", "Transmit right away")},
 		{"<PING>", QT_TRANSLATE_NOOP("Macro", "Send a ping")},
+		{"<RESET_QSO>", QT_TRANSLATE_NOOP("Macro", "Clear the QSO fields: call, grid, RST, date and times")},
 	};
 	return tags;
 }
 
 MacroResult expand_macro(const QString &text, const MacroContext &ctx) {
 	MacroResult r;
-	static const QRegularExpression tag("<([A-Za-z]+[0-9]?)>");
+	static const QRegularExpression tag("<([A-Za-z]+(?:_[A-Za-z]+)*[0-9]?)>");
 	QString out;
 	qsizetype last = 0;
 	auto it = tag.globalMatch(text);
@@ -55,11 +56,11 @@ MacroResult expand_macro(const QString &text, const MacroContext &ctx) {
 		else if (name == "MYGRID4")
 			value = need(ctx.my_grid.left(4));
 		else if (name == "TIME")
-			value = ctx.now.toString("HH:mm");
+			value = ctx.now.toUTC().toString("HH:mm"); // always UTC, like every time in the app
 		else if (name == "UTC")
 			value = ctx.now.toUTC().toString("HH:mm") + "Z";
 		else if (name == "DATE")
-			value = ctx.now.toString("yyyy-MM-dd");
+			value = ctx.now.toUTC().toString("yyyy-MM-dd");
 		else if (name == "UDATE")
 			value = ctx.now.toUTC().toString("yyyy-MM-dd");
 		else if (name == "RXMSG")
@@ -70,6 +71,8 @@ MacroResult expand_macro(const QString &text, const MacroContext &ctx) {
 			r.ping = true;
 		else if (name == "CLEAR")
 			r.clear = true;
+		else if (name == "RESET_QSO")
+			r.reset_qso = true;
 		else
 			known = false;
 		out += known ? value : m.captured(0);

@@ -162,7 +162,12 @@ jobs:
           cache: true
 
       - name: Build .dmg
-        run: QT_DIR="$QT_ROOT_DIR" ARCHS="arm64;x86_64" tools/build-macos.sh
+        shell: bash # pipefail, so a failed build isn't hidden by tee
+        run: |
+          QT_DIR="$QT_ROOT_DIR" ARCHS="arm64;x86_64" MACOS_MIN=12.0 tools/build-macos.sh | tee build.log
+          # The release notes and INSTALL.md promise macOS 12.
+          grep -Eq '^Runs on macOS 12(\.[0-9]+)* or later' build.log ||
+            { echo "::error::The .dmg no longer runs on macOS 12"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -200,7 +205,7 @@ jobs:
           or Files app when asked. It installs over an earlier release and keeps
           your settings. Step by step: [INSTALL.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/INSTALL.md).
 
-          **macOS (Apple Silicon and Intel):** download \`ChatterGram-${v}.dmg\`, open it
+          **macOS 12 or newer (Apple Silicon and Intel):** download \`ChatterGram-${v}.dmg\`, open it
           and drag ChatterGram to Applications. The app is not signed by Apple, so the
           first start is blocked: open it once, then choose System Settings > Privacy &
           Security > Open Anyway.
@@ -224,6 +229,8 @@ jobs:
           \`ChatterGram-${v}-x86_64.flatpak\` and install it with
           \`flatpak install --user ChatterGram-${v}-x86_64.flatpak\` (or open it in your
           software installer). Flatpak fetches the Qt runtime from Flathub.
+
+          Windows and iPhone (iOS) versions are planned for the future.
 
           Licenses: \`/usr/share/doc/chattergram/\` after installing the \`.deb\`;
           inside the AppImage under \`usr/share/doc/\`.

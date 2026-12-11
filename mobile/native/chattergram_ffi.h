@@ -127,6 +127,11 @@ CG_EXPORT int32_t cg_valid_call(const char *call_sign);
 // 1 if the Maidenhead locator is valid (2, 4, 6 or 8 characters).
 CG_EXPORT int32_t cg_valid_grid(const char *grid);
 
+// The grid square a message reports ("..., grid EN82"), as UTF-8 text; see
+// grid_in_message() in core/adif.hh. Writes it to out (NUL-terminated) and
+// returns its length, 0 if there is none.
+CG_EXPORT int32_t cg_grid_in_message(const char *text, char *out, int32_t size);
+
 #ifdef __cplusplus
 }
 #endif

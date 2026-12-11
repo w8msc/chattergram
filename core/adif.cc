@@ -189,6 +189,46 @@ bool adif_band_known(std::string_view band) {
 	return false;
 }
 
+std::string grid_in_message(std::string_view text) {
+	auto alnum = [](char c) {
+		return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+	};
+	auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; };
+	auto word_at = [&](size_t i, std::string_view w) {
+		if (i + w.size() > text.size())
+			return false;
+		for (size_t k = 0; k < w.size(); ++k)
+			if (lower(text[i + k]) != w[k])
+				return false;
+		return true;
+	};
+	for (size_t i = 0; i < text.size(); ++i) {
+		if (!word_at(i, "grid") || (i > 0 && alnum(text[i - 1])))
+			continue;
+		size_t p = i + 4;
+		size_t q = p;
+		while (q < text.size() && text[q] == ' ')
+			++q;
+		if (word_at(q, "square"))
+			p = q + 6;
+		if (p < text.size() && alnum(text[p]))
+			continue; // "gridlock", "grids"
+		while (p < text.size() && (text[p] == ' ' || text[p] == ':' || text[p] == '\t'))
+			++p;
+		size_t end = p;
+		while (end < text.size() && alnum(text[end]))
+			++end;
+		std::string_view g = text.substr(p, end - p);
+		if ((g.size() != 4 && g.size() != 6) || !valid_gridsquare(g))
+			continue;
+		std::string out(g);
+		for (size_t k = 0; k < out.size(); ++k)
+			out[k] = k < 2 ? char(out[k] >= 'a' ? out[k] - 'a' + 'A' : out[k]) : k >= 4 ? lower(out[k]) : out[k];
+		return out;
+	}
+	return {};
+}
+
 bool valid_gridsquare(std::string_view g) {
 	if (g.size() != 2 && g.size() != 4 && g.size() != 6 && g.size() != 8)
 		return false;

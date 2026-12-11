@@ -60,6 +60,20 @@ int main() {
 	CHECK(valid_gridsquare("JO62") && valid_gridsquare("jo62qm") && valid_gridsquare("FN31pr42"), "valid grids");
 	CHECK(!valid_gridsquare("JO6") && !valid_gridsquare("ZZ99") && !valid_gridsquare("JO62QZ"), "invalid grids");
 
+	// Grid squares reported in messages (shared by the desktop and Android).
+	const std::pair<const char *, const char *> found[] = {
+		{"W8MSC de W8MSC: copied you fine at 21:30Z, grid EN82.", "EN82"},
+		{"GRID SQUARE fn31PR, 73", "FN31pr"},
+		{"gridsquare: jo62", "JO62"},
+		{"my Grid  EN82qm and more", "EN82qm"},
+		{"grid ZZ99, gridsquare EN82", "EN82"}, // first valid one
+	};
+	for (const auto &[text, grid] : found)
+		CHECK(grid_in_message(text) == grid, "'%s' -> '%s'", text, grid_in_message(text).c_str());
+	for (const char *text : {"no grid here", "grid EN8", "grid EN82q", "gridlock EN82", "EN82 grid",
+			 "my grid is EN82", "subgrid EN82", "grid EN82qm42", ""})
+		CHECK(grid_in_message(text).empty(), "'%s' -> '%s'", text, grid_in_message(text).c_str());
+
 	AdifRecord r;
 	r.call = "DL1ABC";
 	r.station_callsign = "N0CALL";

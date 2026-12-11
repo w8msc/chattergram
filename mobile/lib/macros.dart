@@ -25,14 +25,15 @@ const macroTags = <(String, String)>[
   ('<CALL>', "Other station's call sign"),
   ('<MYGRID>', 'Your grid square, e.g. FN31pr'),
   ('<MYGRID4>', 'Your grid square, first 4 characters'),
-  ('<TIME>', 'Local time, HH:MM'),
+  ('<TIME>', 'UTC time, HH:MM'),
   ('<UTC>', 'UTC time, HH:MMZ'),
-  ('<DATE>', 'Local date, YYYY-MM-DD'),
+  ('<DATE>', 'UTC date, YYYY-MM-DD (same as <UDATE>)'),
   ('<UDATE>', 'UTC date, YYYY-MM-DD'),
   ('<RXMSG>', 'Last received message'),
   ('<CLEAR>', 'Clear the message box first'),
   ('<TX>', 'Transmit right away'),
   ('<PING>', 'Send a ping'),
+  ('<RESET_QSO>', 'Clear the QSO: call, grid, RST, date and times'),
 ];
 
 class MacroContext {
@@ -56,6 +57,7 @@ class MacroResult {
   bool transmit = false;
   bool ping = false;
   bool clear = false;
+  bool resetQso = false; // clear the QSO (after the text is expanded)
   final List<String> missing = [];
 }
 
@@ -64,7 +66,7 @@ String _hm(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
 String _ymd(DateTime t) =>
     '${t.year.toString().padLeft(4, '0')}-${_two(t.month)}-${_two(t.day)}';
 
-final _tag = RegExp(r'<([A-Za-z]+[0-9]?)>');
+final _tag = RegExp(r'<([A-Za-z]+(?:_[A-Za-z]+)*[0-9]?)>');
 
 MacroResult expandMacro(String text, MacroContext ctx) {
   final r = MacroResult();
@@ -87,9 +89,9 @@ MacroResult expandMacro(String text, MacroContext ctx) {
       'MYGRID4' => need(
         ctx.myGrid.length > 4 ? ctx.myGrid.substring(0, 4) : ctx.myGrid,
       ),
-      'TIME' => _hm(ctx.now),
+      'TIME' => _hm(utc), // always UTC, like every time in the app
       'UTC' => '${_hm(utc)}Z',
-      'DATE' => _ymd(ctx.now),
+      'DATE' => _ymd(utc),
       'UDATE' => _ymd(utc),
       'RXMSG' => need(ctx.lastMessage),
       'TX' => () {
@@ -102,6 +104,10 @@ MacroResult expandMacro(String text, MacroContext ctx) {
       }(),
       'CLEAR' => () {
         r.clear = true;
+        return '';
+      }(),
+      'RESET_QSO' => () {
+        r.resetQso = true;
         return '';
       }(),
       _ => null,
@@ -125,3 +131,10 @@ List<Macro> defaultMacros() => [
   const Macro('QRZ?', 'QRZ? de <MYCALL> k<TX>'),
   for (var i = 6; i < macroCount; ++i) const Macro(),
 ];
+
+/// True for a general call, text starting with the word CQ ("CQ CQ CQ de
+/// ...", "cq dx"): sending one starts a new contact, so the other station's
+/// call is cleared. Same rule as is_cq_call() in the desktop app.
+bool isCqCall(String text) => _cq.hasMatch(text);
+
+final _cq = RegExp(r'^\s*CQ(\W|$)', caseSensitive: false);

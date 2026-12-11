@@ -407,4 +407,11 @@ int32_t cg_valid_grid(const char *grid) {
 	return grid && valid_gridsquare(grid) ? 1 : 0;
 }
 
+int32_t cg_grid_in_message(const char *text, char *out, int32_t size) {
+	std::string g = text ? grid_in_message(text) : std::string();
+	if (out && size > 0)
+		copy_text(out, size_t(size), g);
+	return int32_t(g.size());
+}
+
 }

@@ -135,7 +135,7 @@ void RxView::render(const LogEntry &e) {
 	QFont small = font();
 	small.setPointSizeF(small.pointSizeF() * 0.85);
 	header.setFont(small);
-	c.insertText(e.time.toString("yyyy-MM-dd HH:mm:ss") + "  ", header);
+	c.insertText(e.time.toUTC().toString("yyyy-MM-dd HH:mm:ss") + "Z  ", header);
 
 	if (!e.call.isEmpty()) {
 		QTextCharFormat link = header;

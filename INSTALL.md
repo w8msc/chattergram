@@ -14,6 +14,9 @@ instructions are for using the app; to build it yourself, start with "Get the so
 - [macOS](#macos)
 - [After installing](#after-installing)
 
+**Windows and iPhone (iOS):** not available yet; versions for both are
+planned for the future.
+
 ## Android
 
 You need a phone with **Android 7 or newer** and a 64-bit processor (almost
@@ -129,7 +132,7 @@ device; see [RADIOS.md](RADIOS.md).
 ## macOS
 
 One download, `ChatterGram-<version>.dmg`, runs on Apple Silicon and Intel
-Macs.
+Macs with **macOS 12 (Monterey) or newer**.
 
 1. Open the `.dmg` and drag **ChatterGram** onto **Applications**.
 2. Open ChatterGram from Applications. The app is not signed by Apple, so
