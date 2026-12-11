@@ -45,6 +45,7 @@ class ChatterGramApp extends StatelessWidget {
           Appearance.light => ThemeMode.light,
           Appearance.dark => ThemeMode.dark,
         },
+        builder: (context, child) => ClearOfSystemBars(child: child!),
         home: _Startup(state: state),
       ),
     );
@@ -164,5 +165,49 @@ class _StartupState extends State<_Startup> with WidgetsBindingObserver {
       );
     }
     return ChatScreen(state: widget.state);
+  }
+}
+
+/// Keeps every screen, sheet and dialog clear of the phone's navigation bar
+/// (gesture bar or the three buttons, at the bottom or, in landscape, at a
+/// side). Android 15 draws apps edge to edge, so without this the bar covers
+/// the bottom of lists and the buttons of bottom sheets. The status bar at
+/// the top is left to the app bars, which already keep clear of it.
+class ClearOfSystemBars extends StatelessWidget {
+  const ClearOfSystemBars({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final bars = mq.viewPadding;
+    EdgeInsets clear(EdgeInsets e) =>
+        EdgeInsets.fromLTRB(0, e.top, 0, 0); // only the status bar stays
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surface,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: bars.left,
+          right: bars.right,
+          bottom: bars.bottom,
+        ),
+        child: MediaQuery(
+          data: mq.copyWith(
+            padding: clear(mq.padding),
+            viewPadding: clear(mq.viewPadding),
+            // The keyboard is measured from the screen's bottom edge; the
+            // part over the navigation bar is already taken care of.
+            viewInsets: mq.viewInsets.copyWith(
+              bottom: (mq.viewInsets.bottom - bars.bottom).clamp(
+                0.0,
+                double.infinity,
+              ),
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
   }
 }
