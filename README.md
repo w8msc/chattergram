@@ -4,8 +4,10 @@
 > and tested, may have bugs, and may change without notice. It is provided
 > as is, without warranty of any kind; use it at your own risk.
 
-**To install the app, see [INSTALL.md](INSTALL.md).** The rest of this page
-is about building it from source.
+**To install the app, see [INSTALL.md](INSTALL.md).** This page covers
+building it from source ([Build](#build)), using it ([App](#app): bands,
+the signal, logging, push to talk), the command-line tool ([CLI](#cli)) and
+the source layout ([Layout](#layout)).
 
 ChatterGram sends and receives short UTF-8 text messages over audio, with a
 receive/transmit layout, macros, band presets and ADIF QSO logging for
@@ -201,6 +203,65 @@ experimental segments of the plan, clear of calling frequencies, APRS,
 beacons and FT8; the sources and
 segments are listed in `core/band_plans.cc`. The chosen frequency is logged
 as FREQ. Local band plans and coordination take precedence.
+
+### The signal, and why it is logged as OFDM
+
+ChatterGram sends Rattlegram's signal: **OFDM** (orthogonal
+frequency-division multiplexing), many narrow carriers sent side by side
+in the radio's audio. The numbers come straight from the modem in `dsp/`:
+
+| Property | Value |
+|---|---|
+| Carriers | 256 data carriers, 6.25 Hz apart |
+| Modulation | differential QPSK (2 bits per carrier per symbol) |
+| Symbol | 160 ms plus a 20 ms guard interval = 180 ms |
+| Symbol rate | about 5.6 baud on each carrier |
+| Occupied bandwidth | about 1.6 kHz (1,586 Hz at 99% power) |
+| Audio | 700-2300 Hz at the default 1500 Hz centre (setting: 1000-3000 Hz) |
+| Message | up to 170 bytes, polar-coded with a CRC, about 1.1 s on the air |
+
+**Why the log says OFDM, not FM or USB.** In ADIF, MODE records the mode
+of the contact, which is the signal that carries the information, not the
+radio's own modulation. FT8 sent through an SSB radio is logged as FT8,
+not SSB; likewise ChatterGram audio sent through an FM radio is an OFDM
+contact, and FM in a log means a voice contact. OFDM is the ADIF 3.1.8
+mode for this family of signals. ADIF lists only RIBBIT_PIX and RIBBIT_SMS
+as OFDM submodes, neither of which is Rattlegram's signal, so SUBMODE is
+left empty rather than borrowing one. Logging services (LoTW, QRZ, contest
+software) count OFDM as a digital mode, which is correct for these
+contacts. To record how it was sent, add it to the comment, e.g.
+"ChatterGram via 2m FM".
+
+The log's mode is separate from the FCC emission type, which describes
+what the transmitter does: audio data through an FM radio is an F2D
+emission, through an SSB radio (USB) a J2D emission. Both are data
+emissions, which 47 CFR 97.305 allows throughout the 6 m band and every
+amateur band above it.
+
+**Why the preset frequencies suit it.**
+
+- *Bandwidth:* 1.6 kHz of audio fits inside an ordinary voice channel. An
+  FM radio passes roughly 300-3000 Hz, and the FM presets are 12.5-25 kHz
+  apart, the usual simplex spacing, so a ChatterGram signal on FM takes no
+  more room than a voice contact. The USB presets are 3 kHz apart, one SSB
+  passband each, and 700-2300 Hz sits in the middle of a 2.4-2.8 kHz SSB
+  filter.
+- *Symbol rate:* about 5.6 baud per carrier, a few hundred times slower
+  than the 19.6 kilobaud limit for data on 6 m and 2 m (56 kilobaud on
+  1.25 m and 70 cm, 47 CFR 97.307(f)). The long, slow symbols are also what make
+  the signal robust: echoes shorter than the 20 ms guard interval don't
+  disturb it, and because each carrier is narrow and compared only with
+  its own previous symbol (differential QPSK), the uneven audio response
+  of FM radios (pre-emphasis, filters) costs little.
+- *Segments:* every preset lies in a part of the US (ARRL) band plan meant
+  for data, digital or experimental use, such as 145.50-145.80 MHz
+  "miscellaneous and experimental modes" on 2 m, and stays clear of calling
+  frequencies, APRS, beacons and FT8 (details in `core/band_plans.cc`). The
+  band plan is a gentleman's agreement, not law; local band plans and
+  coordination come first.
+- *Time on the air:* a message lasts about 1.1 s (a ping about 0.4 s)
+  plus the noise lead-in, so it shares a simplex frequency well with
+  other users.
 
 ### ADIF log
 

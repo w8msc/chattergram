@@ -3,6 +3,10 @@
 # main) and type the new version, or `gh workflow run release.yml -f
 # version=0.2.0`. This is the only place a version is chosen: the workflow
 # tags the commit v<version> and tools/version.sh reads it from that tag.
+#
+# Linux and Android build on separate runners (one runner's disk is too
+# small for both); the tag is pushed and the release made only when both
+# have built.
 name: Release
 
 on:
@@ -16,14 +20,17 @@ permissions:
   contents: write # create the release and its tag
 
 jobs:
-  linux:
+  version:
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.check.outputs.version }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # all tags, for tools/version.sh
 
-      - name: Version
+      - name: Check the version
+        id: check
         run: |
           v=${INPUT_VERSION#v}
           if ! echo "$v" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
@@ -35,9 +42,25 @@ jobs:
           fi
           git tag "v$v"
           test "$(tools/version.sh)" = "$v"
-          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
         env:
           INPUT_VERSION: ${{ inputs.version }}
+
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # Local tag only, so tools/version.sh gives the release version.
+      - name: Tag
+        run: |
+          git tag "v$VERSION"
+          test "$(tools/version.sh)" = "$VERSION"
 
       # One package per distribution, each built inside its own image.
       - name: Build .deb packages
@@ -51,8 +74,32 @@ jobs:
       - name: Build Flatpak
         run: tools/build-flatpak.sh
 
-      # Android: Flutter APK for 64-bit ARM phones, signed with the release
-      # key from the repository secrets (tools/create-android-key.sh).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          if-no-files-found: error
+          path: |
+            build-deb/*.deb
+            build-linux/ChatterGram-${{ env.VERSION }}-x86_64.AppImage
+            build-flatpak/ChatterGram-${{ env.VERSION }}-x86_64.flatpak
+
+  # Flutter APK for 64-bit ARM phones, signed with the release key from the
+  # repository secrets (tools/create-android-key.sh).
+  android:
+    needs: version
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Tag
+        run: |
+          git tag "v$VERSION"
+          test "$(tools/version.sh)" = "$VERSION"
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -81,6 +128,27 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          if-no-files-found: error
+          path: build-android/ChatterGram-${{ env.VERSION }}.apk
+
+  publish:
+    needs: [version, linux, android]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
 
       - name: Publish release
         run: |
@@ -120,11 +188,13 @@ jobs:
           Licenses: \`/usr/share/doc/chattergram/\` after installing the \`.deb\`;
           inside the AppImage under \`usr/share/doc/\`.
           EOF
+          # The Linux artifact keeps its build folders; the APK comes alone.
+          find dist -type f
+          git tag "v$v"
           git push origin "v$v"
           gh release create "v$v" --verify-tag --title "ChatterGram $v" \
             --notes-file notes.md --prerelease \
-            build-deb/*.deb "build-linux/ChatterGram-$v-x86_64.AppImage" \
-            "build-flatpak/ChatterGram-$v-x86_64.flatpak" \
-            "build-android/ChatterGram-$v.apk"
+            dist/build-deb/*.deb "dist/build-linux/ChatterGram-$v-x86_64.AppImage" \
+            "dist/build-flatpak/ChatterGram-$v-x86_64.flatpak" "dist/ChatterGram-$v.apk"
         env:
           GH_TOKEN: ${{ github.token }}
