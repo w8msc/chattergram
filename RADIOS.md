@@ -45,12 +45,13 @@ doesn't fit this radio. Only results from real tests go in this table.
 
 - Connector: K1 (recessed socket)
 - AIOC: 🚧 work in progress; use the air gap
-- Tested with: ChatterGram 0.1.34-dev, desktop (macOS), 2026-12-08
+- Tested with: ChatterGram 0.1.34-dev, desktop (macOS), 2026-12-08;
+  ChatterGram 0.1.40, desktop (Linux Mint 22, PipeWire), 2026-12-11
 
 | Connection | RX | TX | PTT method | Notes |
 |---|:---:|:---:|---|---|
 | Air gap | ✅ | ✅ | By hand / VOX | |
-| AIOC | – | ✅ | VOX | Transmit works with the radio's VOX |
+| AIOC | ✅ | ✅ | VOX | Works with VOX at 1 and the AIOC output at 80% (Linux, below) |
 | AIOC | – | ❌ | CM108 | The radio keys (LED red), but the other radio hears nothing |
 
 With the AIOC, use the radio's VOX: set ChatterGram's PTT method to **None
@@ -59,10 +60,28 @@ keep the AIOC from seating fully (see Digirig's forum, "UV-5R Mini Cable
 Fit", and [Seating the plug fully](#seating-the-plug-fully)); the CM108 result
 above (keys, but no audio) is what a partly seated plug looks like.
 
+**Transmit level for VOX.** On Linux (2026-12-11), with the AIOC output set in
+the system's sound settings (PipeWire sink "All-In-One-Cable Mono") and the
+AIOC's own mixer ("AIOC Audio Out Volume") at 100% throughout:
+
+| Radio VOX | AIOC output | Result |
+|---|---|---|
+| 5 | 40% (−23.9 dB) | Does not key |
+| 5 | 75% (−7.5 dB) | Does not key |
+| 5 | 100% (0 dB) | Keys, but the receiving radio gets decode errors (overdriven) |
+| **1** | **80% (−5.8 dB)** | **Keys and decodes** |
+
+VOX level 1 is the most sensitive setting on this radio, which lets the
+output stay below the level that overdrives it. Receive worked at every
+level. The AIOC guide suggests 30–50% output with hardware PTT; with VOX the
+radio needs more to key.
+
 | Setting | Value |
 |---|---|
-| VOX level | 5 (works) |
+| VOX level | **1** (most sensitive) |
 | PTT method | None (VOX) |
+| Output level (Linux, AIOC) | **80%** (100% overdrives; 75% and below don't key at VOX 5) |
+| Leading noise | Default (1 second) |
 | SQL | TODO |
 | Roger beep | TODO |
 
