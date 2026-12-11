@@ -1,4 +1,4 @@
-# Builds the Linux .deb packages and publishes them as a GitHub release.
+# Builds the Linux .deb packages and AppImage and publishes them as a GitHub release.
 # Run by hand: Actions > Release > Run workflow (pick the branch, usually
 # main). The release and its tag (v<version>) are named from
 # tools/version.sh at that commit; versions are never typed by hand.
@@ -34,6 +34,10 @@ jobs:
       - name: Build .deb packages
         run: tools/build-deb.sh
 
+      # Built inside Debian 12, so it runs there and on anything newer.
+      - name: Build AppImage
+        run: tools/build-appimage.sh --docker
+
       - name: Publish release
         run: |
           v=${{ steps.version.outputs.version }}
@@ -50,10 +54,16 @@ jobs:
           | Debian 13 | \`chattergram_${v}_debian13_amd64.deb\` |
           | Ubuntu 24.04, Linux Mint 22 | \`chattergram_${v}_ubuntu2404_amd64.deb\` |
 
-          Licenses: \`/usr/share/doc/chattergram/\` after installing.
+          **AppImage (any distribution, Debian 12 or newer):** download
+          \`ChatterGram-${v}-x86_64.AppImage\`, make it executable (\`chmod +x\`, or
+          Properties > Permissions) and run it. Nothing is installed. Ubuntu 24.04 and
+          Mint need \`sudo apt install libfuse2t64\` once to run AppImages.
+
+          Licenses: \`/usr/share/doc/chattergram/\` after installing the \`.deb\`;
+          inside the AppImage under \`usr/share/doc/\`.
           EOF
           gh release create "v$v" --target "$GITHUB_SHA" --title "ChatterGram $v" \
             --notes-file notes.md --prerelease \
-            build-deb/*.deb
+            build-deb/*.deb "build-linux/ChatterGram-$v-x86_64.AppImage"
         env:
           GH_TOKEN: ${{ github.token }}

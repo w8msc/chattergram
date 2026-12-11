@@ -39,7 +39,9 @@ or system wide with the default prefix and `sudo cmake --install build`.
 
 To build Debian packages (`.deb`, app and CLI) for Debian 12, Debian 13 and
 Ubuntu 24.04 / Linux Mint 22, run `tools/build-deb.sh` (needs Docker; each is
-built inside its own distribution, in `build-deb/`). Releases are made the
+built inside its own distribution, in `build-deb/`). For an AppImage (one
+file, Qt included, runs on Debian 12 and anything newer), run
+`tools/build-appimage.sh --docker` (in `build-linux/`). Releases are made the
 same way by the GitHub workflow `.github/workflows/release.yml` (Actions →
 Release → Run workflow).
 
