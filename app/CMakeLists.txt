@@ -87,10 +87,10 @@ endif()
 
 if(ANDROID)
 	# The APK is built by androiddeployqt; app/android holds the manifest
-	# (microphone permission) and launcher icons. versionCode as in
-	# tools/version.sh --code: 0.1.18 -> 10018.
-	math(EXPR _version_code
-		"${PROJECT_VERSION_MAJOR} * 1000000 + ${PROJECT_VERSION_MINOR} * 10000 + ${PROJECT_VERSION_PATCH}")
+	# (microphone permission) and launcher icons. versionCode from
+	# tools/version.sh --code (grows with every commit).
+	execute_process(COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/../tools/version.sh" --code
+		OUTPUT_VARIABLE _version_code OUTPUT_STRIP_TRAILING_WHITESPACE)
 	set_target_properties(chattergram PROPERTIES
 		QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
 		QT_ANDROID_PACKAGE_NAME org.chattergram.ChatterGram

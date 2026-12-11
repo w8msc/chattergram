@@ -28,7 +28,8 @@ layout; this file holds the conventions to follow on every machine.
     tools/build-appimage.sh --docker                       # Linux AppImage (Debian 12)
 
 Releases: `.github/workflows/release.yml`, run by hand from the Actions tab,
-publishes the .deb packages and AppImage as a prerelease tagged `v<version>`. The repo stays
+asks for the new version and publishes the .deb packages and AppImage as a
+prerelease tagged `v<version>`. The repo stays
 private and no public release is made until the owner says so (the Android
 release signing key is undecided). Linux releases publish `.deb`,
 AppImage and Flatpak (Flatpak still to be added).
@@ -43,12 +44,16 @@ packages): guard newer APIs with `QT_VERSION_CHECK`.
 
 ## Conventions
 
-- **Version: never edit it by hand.** `tools/version.sh` derives it from git
-  (patch = commit count + offset; uncommitted changes build as the next
-  number with `-dev`). CMake and `tools/build-android.sh` both use it; the
-  `version:` in `mobile/pubspec.yaml` is a placeholder. Change MAJOR/MINOR in
-  `tools/version.sh` only when asked. App stores need a numeric version: use
-  `tools/version.sh --number` for iOS `CFBundleShortVersionString`.
+- **Version: never edit it by hand; it changes only with a release.** The
+  owner picks the version when running the release workflow, which tags the
+  commit `v<version>`; `tools/version.sh` reads the latest tag (`0.1.40`
+  at the tagged commit, `0.1.40-dev` after it or with uncommitted changes).
+  Commits alone never change it. The Android versionCode
+  (`tools/version.sh --code`) still counts commits, since phones need it to
+  grow with every install. CMake and `tools/build-android.sh` both use it;
+  the `version:` in `mobile/pubspec.yaml` is a placeholder. App stores need
+  a numeric version: use `tools/version.sh --number` for iOS
+  `CFBundleShortVersionString`.
 - **Rebuild and reinstall after app changes**, so the person testing runs the
   current build (see "Per machine" below), and say which version is installed.
 - **Commit and push only when asked.** Pull before starting work

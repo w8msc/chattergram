@@ -16,8 +16,8 @@ else
 fi
 export ANDROID_HOME=${ANDROID_HOME:-$sdk}
 
-# e.g. 0.1.18 (or 0.1.19-dev with uncommitted changes) and versionCode 10018,
-# which grows with every commit.
+# e.g. 0.1.40 (or 0.1.40-dev after that release) and a versionCode that
+# grows with every commit.
 version=$(tools/version.sh)
 code=$(tools/version.sh --code)
 

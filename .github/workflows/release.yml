@@ -1,11 +1,16 @@
 # Builds the Linux .deb packages and AppImage and publishes them as a GitHub release.
-# Run by hand: Actions > Release > Run workflow (pick the branch, usually
-# main). The release and its tag (v<version>) are named from
-# tools/version.sh at that commit; versions are never typed by hand.
+# Run by hand: Actions > Release > Run workflow, pick the branch (usually
+# main) and type the new version, or `gh workflow run release.yml -f
+# version=0.2.0`. This is the only place a version is chosen: the workflow
+# tags the commit v<version> and tools/version.sh reads it from that tag.
 name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "New version, e.g. 0.1.41 (higher than the last release)"
+        required: true
 
 permissions:
   contents: write # create the release and its tag
@@ -16,19 +21,23 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0 # tools/version.sh counts commits
+          fetch-depth: 0 # all tags, for tools/version.sh
 
       - name: Version
-        id: version
         run: |
-          version=$(tools/version.sh)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if gh release view "v$version" >/dev/null 2>&1; then
-            echo "::error::Release v$version already exists: commit something first"
-            exit 1
+          v=${INPUT_VERSION#v}
+          if ! echo "$v" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::Version must look like 0.1.41, not '$v'"; exit 1
           fi
+          last=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | sed 's/^v//' | sort -V | tail -1)
+          if [ -n "$last" ] && [ "$(printf '%s\n%s\n' "$last" "$v" | sort -V | tail -1)" != "$v" -o "$last" = "$v" ]; then
+            echo "::error::Version $v is not higher than the last release, $last"; exit 1
+          fi
+          git tag "v$v"
+          test "$(tools/version.sh)" = "$v"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
         env:
-          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
 
       # One package per distribution, each built inside its own image.
       - name: Build .deb packages
@@ -40,7 +49,7 @@ jobs:
 
       - name: Publish release
         run: |
-          v=${{ steps.version.outputs.version }}
+          v=$VERSION
           cat > notes.md <<EOF
           ChatterGram $v, for licensed amateur radio operators only.
 
@@ -62,7 +71,8 @@ jobs:
           Licenses: \`/usr/share/doc/chattergram/\` after installing the \`.deb\`;
           inside the AppImage under \`usr/share/doc/\`.
           EOF
-          gh release create "v$v" --target "$GITHUB_SHA" --title "ChatterGram $v" \
+          git push origin "v$v"
+          gh release create "v$v" --verify-tag --title "ChatterGram $v" \
             --notes-file notes.md --prerelease \
             build-deb/*.deb "build-linux/ChatterGram-$v-x86_64.AppImage"
         env:

@@ -1,36 +1,44 @@
 #!/bin/sh
-# Prints ChatterGram's version, derived from git so that several machines
-# can work on the project without editing (and conflicting on) a version
-# number. The single source for CMake (desktop, CLI, Qt-for-Android) and
-# tools/build-android.sh (Flutter app).
+# Prints ChatterGram's version. It changes only when a release is made: a
+# release is a git tag v<MAJOR>.<MINOR>.<PATCH>, created by the release
+# workflow (.github/workflows/release.yml) with the version the owner chose.
+# The single source for CMake (desktop, CLI), the Linux packages and
+# tools/build-android.sh (Flutter app). Never edit a version by hand.
 #
-#   tools/version.sh           0.1.18      (or 0.1.19-dev with uncommitted changes)
-#   tools/version.sh --number  0.1.18      (numeric part only, for CMake's project())
-#   tools/version.sh --code    10018       (Android versionCode, always increasing)
+#   tools/version.sh           0.1.40      at the commit tagged v0.1.40
+#                              0.1.40-dev  after it, or with uncommitted changes
+#   tools/version.sh --number  0.1.40      (numeric part only, for CMake's project())
+#   tools/version.sh --code    10040       (Android versionCode, always increasing)
 #
-# MAJOR.MINOR is set here by hand. PATCH is the number of commits on HEAD plus
-# PATCH_OFFSET (which keeps the numbers continuous with the hand-made versions
-# up to 0.1.17). Uncommitted changes to tracked files build as the next number
-# with "-dev", e.g. work on top of 0.1.18 shows as 0.1.19-dev.
+# The Android versionCode must grow with every build a phone installs, also
+# between releases, so it counts commits (plus PATCH_OFFSET, which keeps it
+# above the codes of earlier builds) and not releases.
 set -e
-MAJOR=0
-MINOR=1
-PATCH_OFFSET=3
+PATCH_OFFSET=10003
 
 cd "$(dirname "$0")/.."
-suffix=
-if count=$(git rev-list --count HEAD 2>/dev/null); then
-	patch=$((count + PATCH_OFFSET))
-	if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
-		patch=$((patch + 1))
-		suffix=-dev
-	fi
-else
-	patch=0 # not a git checkout (e.g. a source archive)
+match='v[0-9]*.[0-9]*.[0-9]*'
+dirty=
+if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+	dirty=1
+fi
+
+if [ "$1" = "--code" ]; then
+	count=$(git rev-list --count HEAD 2>/dev/null || echo 0)
+	echo $((count + PATCH_OFFSET + ${dirty:-0}))
+	exit 0
+fi
+
+# Latest release tag reachable from HEAD; none (no tags, or not a git
+# checkout) gives 0.0.0.
+tag=$(git describe --tags --abbrev=0 --match "$match" 2>/dev/null || echo v0.0.0)
+number=${tag#v}
+suffix=-dev
+if [ -z "$dirty" ] && git describe --tags --exact-match --match "$match" HEAD >/dev/null 2>&1; then
+	suffix=
 fi
 
 case "$1" in
-	--number) echo "$MAJOR.$MINOR.$patch" ;;
-	--code) echo $((MAJOR * 1000000 + MINOR * 10000 + patch)) ;;
-	*) echo "$MAJOR.$MINOR.$patch$suffix" ;;
+	--number) echo "$number" ;;
+	*) echo "$number$suffix" ;;
 esac

@@ -67,10 +67,10 @@ System Settings → Privacy & Security → Open Anyway.
 
 ### Build options
 
-The version is derived from git by `tools/version.sh`, so it is never edited
-by hand: MAJOR.MINOR is set in that script and the patch number grows with
-every commit (0.1.18, 0.1.19, ...). A build with uncommitted changes is
-marked as the next version with `-dev`, e.g. `0.1.19-dev`.
+The version changes only with a release: the release workflow is given the
+new version and tags the commit (`v0.1.40`), and `tools/version.sh` reads
+it from the latest tag, so it is never edited by hand. Builds after a
+release, or with uncommitted changes, show `-dev`, e.g. `0.1.40-dev`.
 
 Pass `-DCHATTERGRAM_BUILD_APP=OFF` to build only the core and CLI (no Qt).
 
@@ -113,8 +113,8 @@ first and are skipped without it:
     cmake --build build-ffi -j
     (cd mobile && flutter test)
 
-The version comes from git like the desktop app's (`tools/version.sh`;
-0.1.18 is versionCode 10018). The APK is signed with the Android debug key and is 64-bit
+The version comes from git like the desktop app's (`tools/version.sh`); the
+Android versionCode grows with every commit. The APK is signed with the Android debug key and is 64-bit
 ARM only. On Android the microphone is opened unprocessed (no noise
 suppression or AGC, which damage the signal). For ham, the bar under the
 waterfall has the band and frequency (the desktop's band plan presets, or
