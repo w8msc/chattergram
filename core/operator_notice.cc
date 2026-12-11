@@ -17,6 +17,7 @@ const OperatorNotice &operator_notice() {
 			"your station as your rules require.",
 			"The app's band presets are a convenience, not a guarantee that a frequency is permitted "
 			"where you operate.",
+			"The app is experimental and provided as is, without warranty. You use it at your own risk.",
 		},
 		"Without a call sign, ChatterGram receives only; transmitting stays locked.",
 	};

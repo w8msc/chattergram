@@ -96,7 +96,7 @@ void main() {
     final n = engine.operatorNotice;
     expect(n.version, greaterThanOrEqualTo(1));
     expect(n.title, 'Amateur radio use only');
-    expect(n.points.length, 3);
+    expect(n.points.length, 4);
     expect(n.points.first, startsWith('You will transmit only'));
     expect(n.closing, contains('receives only'));
     for (final word in ['FCC', 'ARRL', 'Part 97']) {

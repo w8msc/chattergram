@@ -1,5 +1,12 @@
 # ChatterGram (macOS / Linux / Android)
 
+> ⚠️ **ChatterGram is experimental software.** It is still being developed
+> and tested, may have bugs, and may change without notice. It is provided
+> as is, without warranty of any kind; use it at your own risk.
+
+**To install the app, see [INSTALL.md](INSTALL.md).** The rest of this page
+is about building it from source.
+
 ChatterGram sends and receives short UTF-8 text messages over audio, with a
 receive/transmit layout, macros, band presets and ADIF QSO logging for
 amateur radio. It uses the COFDM modem of

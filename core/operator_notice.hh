@@ -16,7 +16,7 @@ Worded for any country: no single licensing authority is named.
 namespace chattergram {
 
 // Raise when the wording changes in substance.
-constexpr int kOperatorNoticeVersion = 1;
+constexpr int kOperatorNoticeVersion = 2;
 
 struct OperatorNotice {
 	std::string title;

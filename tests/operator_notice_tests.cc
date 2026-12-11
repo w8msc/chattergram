@@ -29,7 +29,7 @@ int main() {
 	const OperatorNotice &n = operator_notice();
 	CHECK(kOperatorNoticeVersion >= 1, "version %d", kOperatorNoticeVersion);
 	CHECK(!n.title.empty() && !n.intro.empty() && !n.closing.empty(), "empty part");
-	CHECK(n.points.size() == 3, "%zu points", n.points.size());
+	CHECK(n.points.size() == 4, "%zu points", n.points.size());
 
 	const std::string text = operator_notice_text();
 	CHECK(text.find(n.intro) == 0, "text does not start with the intro");
