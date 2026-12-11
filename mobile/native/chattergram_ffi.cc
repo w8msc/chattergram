@@ -48,7 +48,8 @@ void copy_text(char *dst, size_t size, std::string_view src) {
 
 class Engine {
 public:
-	explicit Engine(int rate) : rate(rate) {
+	Engine(int rate, std::string input, std::string output)
+		: rate(rate), input_device(std::move(input)), output_device(std::move(output)) {
 		spectrum.assign(kSpectrumWidth * kSpectrumHeight, 0);
 		spectrogram.assign(kSpectrogramWidth * kSpectrogramHeight, 0);
 		shared_spectrogram = spectrogram;
@@ -118,7 +119,7 @@ private:
 			return;
 		}
 		decoder = Decoder::create(rate);
-		if (!audio.start_capture("", rate, 1, err, note)) {
+		if (!audio.start_capture(input_device, rate, 1, err, note)) {
 			status(CG_ERROR, err);
 		} else {
 			if (!note.empty())
@@ -161,7 +162,7 @@ private:
 			}
 			if (audio.playing())
 				audio.stop_playback();
-			if (!audio.play(std::move(samples), "", rate, 1, err, note)) {
+			if (!audio.play(std::move(samples), output_device, rate, 1, err, note)) {
 				status(CG_ERROR, err);
 				status(CG_TX_ENDED);
 				continue;
@@ -214,6 +215,8 @@ private:
 	}
 
 	const int rate;
+	// Audio devices as AudioEngine names them; empty = the system's choice.
+	const std::string input_device, output_device;
 	std::atomic<bool> running{true};
 	std::thread thread;
 
@@ -241,6 +244,10 @@ Engine *engine = nullptr;
 extern "C" {
 
 int32_t cg_start(int32_t rate) {
+	return cg_start_devices(rate, "", "");
+}
+
+int32_t cg_start_devices(int32_t rate, const char *input_device, const char *output_device) {
 	std::lock_guard<std::mutex> lock(engine_mutex);
 	if (!rate_supported(rate))
 		return -1;
@@ -248,7 +255,7 @@ int32_t cg_start(int32_t rate) {
 	// reopening, a new Dart isolate starts while the old engine still runs.
 	// Replace it so the microphone is reopened for the new one.
 	delete engine;
-	engine = new Engine(rate);
+	engine = new Engine(rate, input_device ? input_device : "", output_device ? output_device : "");
 	return 0;
 }
 

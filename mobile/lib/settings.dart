@@ -119,6 +119,10 @@ class Settings {
   Appearance appearance = Appearance.system;
   List<Macro> macros = defaultMacros();
 
+  /// Audio devices by key (audio_devices.dart); empty = the phone's choice.
+  String inputDevice = '';
+  String outputDevice = '';
+
   /// Band plan (US/ARRL or IARU Region 1), band and dial frequency for the
   /// main screen's presets and the ADIF log's BAND and FREQ.
   bool iaruPlan = false;
@@ -153,7 +157,9 @@ class Settings {
       ..iaruPlan = false
       ..band = p.getString('band') ?? ''
       ..freqMhz = p.getDouble('radioFrequency') ?? 0
-      ..noticeAccepted = p.getInt('noticeAccepted') ?? 0;
+      ..noticeAccepted = p.getInt('noticeAccepted') ?? 0
+      ..inputDevice = p.getString('inputDevice') ?? ''
+      ..outputDevice = p.getString('outputDevice') ?? '';
     // "ANONYMOUS" was Rattlegram's placeholder, not a call sign.
     if (!validCallSign(s.callSign) || s.callSign == 'ANONYMOUS') {
       s.callSign = '';
@@ -199,6 +205,8 @@ class Settings {
     await p.setInt('noiseSymbols', noiseSymbols);
     await p.setBool('fancyHeader', fancyHeader);
     await p.setString('appearance', appearance.name);
+    await p.setString('inputDevice', inputDevice);
+    await p.setString('outputDevice', outputDevice);
     await p.setString(
       'macros',
       jsonEncode([for (final m in macros) m.toJson()]),

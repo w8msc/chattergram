@@ -83,9 +83,11 @@ String _cString(Array<Uint8> a, int max) {
 
 class _Lib {
   _Lib(DynamicLibrary l)
-    : start = l.lookupFunction<Int32 Function(Int32), int Function(int)>(
-        'cg_start',
-      ),
+    : start = l
+          .lookupFunction<
+            Int32 Function(Int32, Pointer<Utf8>, Pointer<Utf8>),
+            int Function(int, Pointer<Utf8>, Pointer<Utf8>)
+          >('cg_start_devices'),
       stop = l.lookupFunction<Void Function(), void Function()>('cg_stop'),
       transmit = l
           .lookupFunction<
@@ -189,7 +191,7 @@ class _Lib {
             'cg_operator_notice_version',
           );
 
-  final int Function(int) start;
+  final int Function(int, Pointer<Utf8>, Pointer<Utf8>) start;
   final void Function() stop;
   final int Function(Pointer<Uint8>, int, Pointer<Utf8>, int, int, int)
   transmit;
@@ -311,8 +313,19 @@ class ModemEngine {
   /// Waterfall frames, spectrogramWidth x spectrogramHeight BGRA bytes.
   Stream<Uint8List> get spectrogram => _spectrogram.stream;
 
-  bool start({int rate = 48000}) {
-    if (_lib.start(rate) != 0) return false;
+  /// Starts (or restarts) the engine. [input] and [output] are device names
+  /// as engineDeviceName() makes them; empty = the system's choice.
+  bool start({int rate = 48000, String input = '', String output = ''}) {
+    _timer?.cancel();
+    final i = input.toNativeUtf8(), o = output.toNativeUtf8();
+    final int r;
+    try {
+      r = _lib.start(rate, i, o);
+    } finally {
+      calloc.free(i);
+      calloc.free(o);
+    }
+    if (r != 0) return false;
     _timer = Timer.periodic(const Duration(milliseconds: 20), (_) => _poll());
     return true;
   }

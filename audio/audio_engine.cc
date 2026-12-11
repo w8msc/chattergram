@@ -5,6 +5,7 @@ Audio input and output on top of miniaudio
 #include "audio_engine.hh"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 #include "miniaudio.h"
@@ -83,6 +84,21 @@ struct AudioEngine::Impl {
 	bool find_id(bool want_capture, const std::string &name, ma_device_id &id) {
 		if (name.empty())
 			return false;
+#ifdef __ANDROID__
+		// miniaudio lists only "default" devices on Android; the app picks a
+		// device from Android's AudioManager and names it by its id.
+		const std::string prefix = "aaudio:";
+		if (name.compare(0, prefix.size(), prefix) == 0 && context.backend == ma_backend_aaudio) {
+			char *end = nullptr;
+			long n = std::strtol(name.c_str() + prefix.size(), &end, 10);
+			if (end && *end == 0 && n > 0) {
+				std::memset(&id, 0, sizeof id);
+				id.aaudio = ma_int32(n);
+				return true;
+			}
+			return false;
+		}
+#endif
 		ma_device_info *play, *cap;
 		ma_uint32 nplay, ncap;
 		if (ma_context_get_devices(&context, &play, &nplay, &cap, &ncap) != MA_SUCCESS)

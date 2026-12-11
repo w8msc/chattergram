@@ -1,10 +1,13 @@
-// Settings: station (required before transmitting), transmitter and
-// appearance.
+// Settings: station (required before transmitting), audio devices,
+// transmitter and appearance.
+
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'app_state.dart';
+import 'audio_devices.dart';
 import 'settings.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -31,16 +34,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late int _noise = widget.state.settings.noiseSymbols;
   late bool _fancy = widget.state.settings.fancyHeader;
   late Appearance _appearance = widget.state.settings.appearance;
+  late String _input = widget.state.settings.inputDevice;
+  late String _output = widget.state.settings.outputDevice;
+  List<AudioDeviceInfo> _devices = const [];
+  StreamSubscription<void>? _deviceChanges;
 
   @override
   void initState() {
     super.initState();
     _call.addListener(() => setState(() {}));
     _grid.addListener(() => setState(() {}));
+    _loadDevices();
+    _deviceChanges = widget.state.audioDevices.changes.listen(
+      (_) => _loadDevices(),
+    );
+  }
+
+  Future<void> _loadDevices() async {
+    final d = await widget.state.audioDevices.list();
+    if (mounted) setState(() => _devices = d);
+  }
+
+  /// Choices for one direction: the phone's choice, the connected devices,
+  /// and the saved device if it is not connected now.
+  List<DropdownMenuItem<String>> _deviceItems(bool input, String selected) {
+    final connected = [
+      for (final d in _devices)
+        if (d.input == input) d,
+    ];
+    return [
+      const DropdownMenuItem(value: '', child: Text('Automatic')),
+      for (final d in connected)
+        DropdownMenuItem(value: d.key, child: Text(d.label)),
+      if (selected.isNotEmpty && !connected.any((d) => d.key == selected))
+        DropdownMenuItem(
+          value: selected,
+          child: Text('${labelOfKey(selected)} (not connected)'),
+        ),
+    ];
   }
 
   @override
   void dispose() {
+    _deviceChanges?.cancel();
     _call.dispose();
     _grid.dispose();
     super.dispose();
@@ -64,7 +100,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ..carrier = _carrier
       ..noiseSymbols = _noise
       ..fancyHeader = _fancy
-      ..appearance = _appearance;
+      ..appearance = _appearance
+      ..inputDevice = _input
+      ..outputDevice = _output;
     await widget.state.saveSettings();
     if (!mounted) return;
     Navigator.pop(context);
@@ -176,6 +214,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
               selected: {_iaru},
               onSelectionChanged: (v) => setState(() => _iaru = v.first),
+            ),
+            const SizedBox(height: 24),
+            Text('Audio', style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              'For a radio interface such as an AIOC or DigiRig, choose it '
+              'for both. Automatic follows the phone, which may keep using '
+              'its own microphone.',
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Input (from the radio)'),
+              trailing: DropdownButton<String>(
+                key: const ValueKey('inputDevice'),
+                value: _input,
+                items: _deviceItems(true, _input),
+                onChanged: (v) => setState(() => _input = v ?? _input),
+              ),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Output (to the radio)'),
+              trailing: DropdownButton<String>(
+                key: const ValueKey('outputDevice'),
+                value: _output,
+                items: _deviceItems(false, _output),
+                onChanged: (v) => setState(() => _output = v ?? _output),
+              ),
             ),
             const SizedBox(height: 24),
             Text('Transmitter', style: Theme.of(context).textTheme.titleMedium),

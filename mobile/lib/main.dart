@@ -99,7 +99,7 @@ class _StartupState extends State<_Startup> with WidgetsBindingObserver {
     // The screen is going away (Back): release the microphone. The process
     // may live on; the next start replaces the engine anyway.
     if (s == AppLifecycleState.detached && _started) {
-      widget.state.engine.stop();
+      widget.state.stopEngine();
       _started = false;
     }
   }
@@ -109,7 +109,8 @@ class _StartupState extends State<_Startup> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() => _mic = status);
     if (status.isGranted && !_started) {
-      _started = widget.state.engine.start();
+      _started = await widget.state.startEngine();
+      if (!mounted) return;
       if (!_started) widget.state.setStatus('Cannot start the modem');
     }
   }

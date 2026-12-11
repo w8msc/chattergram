@@ -56,6 +56,11 @@ typedef struct {
 // unsupported.
 // Audio errors arrive later as CG_ERROR events.
 CG_EXPORT int32_t cg_start(int32_t rate);
+// Like cg_start(), with the audio devices to use; empty or NULL is the
+// system's choice. On Android a device is "aaudio:<AudioDeviceInfo id>". A
+// device that is not connected is an error (CG_ERROR), never replaced by
+// another one.
+CG_EXPORT int32_t cg_start_devices(int32_t rate, const char *input_device, const char *output_device);
 
 CG_EXPORT void cg_stop(void);
 

@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'audio_devices.dart';
 import 'macros.dart';
 import 'native.dart';
 import 'settings.dart';
@@ -49,8 +50,43 @@ String messageLogLine(ChatMessage m) {
 }
 
 class AppState extends ChangeNotifier {
-  AppState(this.settings, this.engine) {
+  AppState(this.settings, this.engine, {AudioDevices? audioDevices})
+    : audioDevices = audioDevices ?? AudioDevices() {
     _subscription = engine.events.listen(_onEvent);
+    _deviceChanges = this.audioDevices.changes.listen((_) {
+      // A chosen device was plugged in or removed: reopen with its new id
+      // (or report it missing).
+      if (engineStarted &&
+          (settings.inputDevice.isNotEmpty ||
+              settings.outputDevice.isNotEmpty)) {
+        startEngine();
+      }
+    });
+  }
+
+  final AudioDevices audioDevices;
+  StreamSubscription<void>? _deviceChanges;
+
+  /// The engine runs (it was started after the microphone was granted).
+  bool engineStarted = false;
+  (String, String)? _startedDevices;
+
+  /// Starts or restarts the engine with the audio devices from Settings.
+  Future<bool> startEngine() async {
+    final devices = await audioDevices.list();
+    listening = false;
+    _startedDevices = (settings.inputDevice, settings.outputDevice);
+    engineStarted = engine.start(
+      input: engineDeviceName(settings.inputDevice, devices, input: true),
+      output: engineDeviceName(settings.outputDevice, devices, input: false),
+    );
+    notifyListeners();
+    return engineStarted;
+  }
+
+  void stopEngine() {
+    engine.stop();
+    engineStarted = false;
   }
 
   /// The saved light/dark choice. Separate from this notifier so that only
@@ -201,6 +237,10 @@ class AppState extends ChangeNotifier {
 
   Future<void> saveSettings() async {
     await settings.save();
+    if (engineStarted &&
+        (settings.inputDevice, settings.outputDevice) != _startedDevices) {
+      await startEngine();
+    }
     appearance.value = settings.appearance;
     notifyListeners();
   }
@@ -422,6 +462,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _subscription.cancel();
+    _deviceChanges?.cancel();
     _statusTimer?.cancel();
     _gapTimer?.cancel();
     appearance.dispose();
