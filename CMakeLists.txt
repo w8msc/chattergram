@@ -199,3 +199,27 @@ endif()
 if(CHATTERGRAM_BUILD_APP)
 	add_subdirectory(app)
 endif()
+
+# Debian package (tools/build-deb.sh): cpack -G DEB in the build directory.
+# Library dependencies are found by dpkg-shlibdeps, so a package fits the
+# distribution it was built on (Qt package names differ between releases).
+if(UNIX AND NOT APPLE AND NOT ANDROID)
+	set(CPACK_PACKAGE_NAME chattergram)
+	set(CPACK_PACKAGE_VERSION "${CHATTERGRAM_VERSION_STRING}")
+	set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
+		"Text messages over audio for amateur radio (Rattlegram compatible)")
+	set(CPACK_PACKAGE_CONTACT "Mike Case <w8msc.radio@gmail.com>")
+	set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/w8msc/chattergram")
+	set(CPACK_DEBIAN_PACKAGE_SECTION hamradio)
+	set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+	# The X11/Wayland platform plugins are loaded at runtime, not linked.
+	set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-qpa-plugins")
+	set(CHATTERGRAM_DEB_SUFFIX "" CACHE STRING "Distribution tag in the .deb file name, e.g. debian12")
+	set(_deb_suffix)
+	if(CHATTERGRAM_DEB_SUFFIX)
+		set(_deb_suffix "_${CHATTERGRAM_DEB_SUFFIX}")
+	endif()
+	set(CPACK_DEBIAN_FILE_NAME "chattergram_${CHATTERGRAM_VERSION_STRING}${_deb_suffix}_amd64.deb")
+	set(CPACK_GENERATOR DEB)
+	include(CPack)
+endif()

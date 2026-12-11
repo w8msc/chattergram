@@ -1,4 +1,4 @@
-# Builds the Linux AppImage and publishes it as a GitHub release.
+# Builds the Linux .deb packages and publishes them as a GitHub release.
 # Run by hand: Actions > Release > Run workflow (pick the branch, usually
 # main). The release and its tag (v<version>) are named from
 # tools/version.sh at that commit; versions are never typed by hand.
@@ -30,9 +30,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      # Built inside Debian 12 so the AppImage runs on it and anything newer.
-      - name: Build AppImage
-        run: tools/build-appimage.sh --docker
+      # One package per distribution, each built inside its own image.
+      - name: Build .deb packages
+        run: tools/build-deb.sh
 
       - name: Publish release
         run: |
@@ -40,13 +40,20 @@ jobs:
           cat > notes.md <<EOF
           ChatterGram $v, for licensed amateur radio operators only.
 
-          **Linux (x86-64):** download \`ChatterGram-$v-x86_64.AppImage\`, make it executable
-          (\`chmod +x ChatterGram-$v-x86_64.AppImage\`, or Properties > Permissions in the file
-          manager) and run it. Needs Debian 12, Ubuntu 24.04 or a similar or newer distribution.
-          Licenses: \`LICENSE\` and \`THIRD_PARTY_NOTICES.md\` in the source, also inside the AppImage.
+          **Linux (x86-64):** download the \`.deb\` for your system and install it with
+          \`sudo apt install ./chattergram_${v}_<system>_amd64.deb\` (or open it in your
+          software installer). It adds ChatterGram to the menu and \`chattergram-cli\`.
+
+          | System | Package |
+          |---|---|
+          | Debian 12 | \`chattergram_${v}_debian12_amd64.deb\` |
+          | Debian 13 | \`chattergram_${v}_debian13_amd64.deb\` |
+          | Ubuntu 24.04, Linux Mint 22 | \`chattergram_${v}_ubuntu2404_amd64.deb\` |
+
+          Licenses: \`/usr/share/doc/chattergram/\` after installing.
           EOF
           gh release create "v$v" --target "$GITHUB_SHA" --title "ChatterGram $v" \
             --notes-file notes.md --prerelease \
-            "build-linux/ChatterGram-$v-x86_64.AppImage"
+            build-deb/*.deb
         env:
           GH_TOKEN: ${{ github.token }}

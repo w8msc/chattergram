@@ -37,11 +37,11 @@ home folder instead (`~/.local/bin` must be on your `PATH`):
 
 or system wide with the default prefix and `sudo cmake --install build`.
 
-To package the app for other Linux systems as an AppImage (one file, Qt
-included, in `build-linux/`), run `tools/build-appimage.sh --docker`. It
-builds inside Debian 12, so the AppImage runs there and on anything newer.
-Releases are made the same way by the GitHub workflow
-`.github/workflows/release.yml` (Actions → Release → Run workflow).
+To build Debian packages (`.deb`, app and CLI) for Debian 12, Debian 13 and
+Ubuntu 24.04 / Linux Mint 22, run `tools/build-deb.sh` (needs Docker; each is
+built inside its own distribution, in `build-deb/`). Releases are made the
+same way by the GitHub workflow `.github/workflows/release.yml` (Actions →
+Release → Run workflow).
 
 ### macOS
 
