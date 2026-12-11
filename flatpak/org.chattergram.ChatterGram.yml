@@ -1,0 +1,48 @@
+# Flatpak of the desktop app and CLI: built by tools/build-flatpak.sh into
+# build-flatpak/ChatterGram-<version>-x86_64.flatpak (a single-file bundle
+# for the GitHub release; it fetches the KDE runtime from Flathub when
+# installed).
+app-id: org.chattergram.ChatterGram
+runtime: org.kde.Platform
+runtime-version: "6.10"
+sdk: org.kde.Sdk
+command: chattergram
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # Sound card (PulseAudio / PipeWire).
+  - --socket=pulseaudio
+  # Push-to-talk: serial ports (RTS/DTR) and CM108 / AIOC hidraw devices.
+  - --device=all
+  # The ADIF log is appended to wherever the operator puts it.
+  - --filesystem=home
+  # Keeping the computer awake while the radio is in use (keep_awake.cc).
+  - --talk-name=org.gnome.SessionManager
+  - --talk-name=org.freedesktop.PowerManagement
+modules:
+  - name: chattergram
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCHATTERGRAM_BUILD_TESTS=OFF
+      # No network while building: miniaudio comes from the source below.
+      - -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+      - -DFETCHCONTENT_SOURCE_DIR_MINIAUDIO=/run/build/chattergram/miniaudio
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - build
+          - build-ffi
+          - build-deb
+          - build-linux
+          - build-android
+          - build-flatpak
+          - build-macos
+          - mobile
+      - type: archive
+        url: https://github.com/mackron/miniaudio/archive/refs/tags/0.11.21.tar.gz
+        sha256: 6afb5c231613d2fab4f1c668b7243ff9a7d6d78a7f5a2692c133f026fe508506
+        dest: miniaudio

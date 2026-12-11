@@ -26,13 +26,15 @@ layout; this file holds the conventions to follow on every machine.
     tools/build-android.sh [install]                       # APK; install = USB phone
     tools/build-deb.sh                                     # Linux .debs (Docker)
     tools/build-appimage.sh --docker                       # Linux AppImage (Debian 12)
+    tools/build-flatpak.sh                                 # Linux Flatpak bundle (Docker)
 
 Releases: `.github/workflows/release.yml`, run by hand from the Actions tab,
-asks for the new version and publishes the .deb packages and AppImage as a
+asks for the new version and publishes the .deb packages, AppImage and Flatpak as a
 prerelease tagged `v<version>`. The repo stays
 private and no public release is made until the owner says so (the Android
 release signing key is undecided). Linux releases publish `.deb`,
-AppImage and Flatpak (Flatpak still to be added).
+AppImage and Flatpak (a bundle on the release; Flathub waits for a public
+repo).
 
 All tests must pass and `flutter analyze` must be clean before handing over
 a change. Format Dart with `dart format lib test`. Flutter 3.50 moved Material

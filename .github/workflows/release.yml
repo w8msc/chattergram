@@ -1,4 +1,4 @@
-# Builds the Linux .deb packages and AppImage and publishes them as a GitHub release.
+# Builds the Linux .deb packages, AppImage and Flatpak and publishes them as a GitHub release.
 # Run by hand: Actions > Release > Run workflow, pick the branch (usually
 # main) and type the new version, or `gh workflow run release.yml -f
 # version=0.2.0`. This is the only place a version is chosen: the workflow
@@ -47,6 +47,10 @@ jobs:
       - name: Build AppImage
         run: tools/build-appimage.sh --docker
 
+      # Single-file bundle; the Qt (KDE) runtime comes from Flathub.
+      - name: Build Flatpak
+        run: tools/build-flatpak.sh
+
       - name: Publish release
         run: |
           v=$VERSION
@@ -68,12 +72,18 @@ jobs:
           Properties > Permissions) and run it. Nothing is installed. Ubuntu 24.04 and
           Mint need \`sudo apt install libfuse2t64\` once to run AppImages.
 
+          **Flatpak (any distribution with Flatpak and Flathub set up):** download
+          \`ChatterGram-${v}-x86_64.flatpak\` and install it with
+          \`flatpak install --user ChatterGram-${v}-x86_64.flatpak\` (or open it in your
+          software installer). Flatpak fetches the Qt runtime from Flathub.
+
           Licenses: \`/usr/share/doc/chattergram/\` after installing the \`.deb\`;
           inside the AppImage under \`usr/share/doc/\`.
           EOF
           git push origin "v$v"
           gh release create "v$v" --verify-tag --title "ChatterGram $v" \
             --notes-file notes.md --prerelease \
-            build-deb/*.deb "build-linux/ChatterGram-$v-x86_64.AppImage"
+            build-deb/*.deb "build-linux/ChatterGram-$v-x86_64.AppImage" \
+            "build-flatpak/ChatterGram-$v-x86_64.flatpak"
         env:
           GH_TOKEN: ${{ github.token }}

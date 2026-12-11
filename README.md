@@ -41,7 +41,9 @@ To build Debian packages (`.deb`, app and CLI) for Debian 12, Debian 13 and
 Ubuntu 24.04 / Linux Mint 22, run `tools/build-deb.sh` (needs Docker; each is
 built inside its own distribution, in `build-deb/`). For an AppImage (one
 file, Qt included, runs on Debian 12 and anything newer), run
-`tools/build-appimage.sh --docker` (in `build-linux/`). Releases are made the
+`tools/build-appimage.sh --docker` (in `build-linux/`). For a Flatpak bundle
+(Qt from Flathub's KDE runtime), run `tools/build-flatpak.sh` (in
+`build-flatpak/`; the recipe is `flatpak/org.chattergram.ChatterGram.yml`). Releases are made the
 same way by the GitHub workflow `.github/workflows/release.yml` (Actions →
 Release → Run workflow).
 
