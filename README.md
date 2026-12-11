@@ -21,8 +21,25 @@ Requires CMake 3.20+, a C++17 compiler and Qt 6.4+ (Widgets), so the Qt
 packaged with Debian 12 and Ubuntu 24.04 works. miniaudio is
 downloaded at configure time (pinned by hash).
 
+### Get the source first
+
+Every build below runs inside a copy of this repository. Install git,
+download the source and change into its folder:
+
+    sudo apt install git              # Debian, Ubuntu, Mint
+    xcode-select --install            # macOS (includes git)
+
+    git clone https://github.com/w8msc/chattergram.git
+    cd chattergram
+
+The version number comes from the repository's release tags, so build from
+a `git clone`, not from a "Download ZIP" copy (that has no tags and builds
+as version 0.0.0-dev). To build a released version instead of the latest
+code, check out its tag, e.g. `git checkout v0.1.41`. To update a copy
+later: `git pull`, then build again.
+
 Each block below is complete for its system and can be pasted as a whole,
-from the top of the source tree.
+from the `chattergram` folder made by `git clone`.
 
 ### Linux (Debian 12, Ubuntu 24.04 and derivatives)
 
@@ -123,7 +140,7 @@ first and are skipped without it:
     (cd mobile && flutter test)
 
 The version comes from git like the desktop app's (`tools/version.sh`); the
-Android versionCode grows with every commit. The APK is signed with the Android debug key and is 64-bit
+Android versionCode grows with every commit. Local builds are signed with the Android debug key; release builds get the release key from the environment (`ANDROID_KEYSTORE_FILE` and the passwords, see `tools/create-android-key.sh`). The APK is 64-bit
 ARM only. On Android the microphone is opened unprocessed (no noise
 suppression or AGC, which damage the signal). For ham, the bar under the
 waterfall has the band and frequency (the desktop's band plan presets, or

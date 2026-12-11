@@ -1,4 +1,4 @@
-# Builds the Linux .deb packages, AppImage and Flatpak and publishes them as a GitHub release.
+# Builds the Linux .deb packages, AppImage and Flatpak and the signed Android APK and publishes them as a GitHub release.
 # Run by hand: Actions > Release > Run workflow, pick the branch (usually
 # main) and type the new version, or `gh workflow run release.yml -f
 # version=0.2.0`. This is the only place a version is chosen: the workflow
@@ -51,6 +51,37 @@ jobs:
       - name: Build Flatpak
         run: tools/build-flatpak.sh
 
+      # Android: Flutter APK for 64-bit ARM phones, signed with the release
+      # key from the repository secrets (tools/create-android-key.sh).
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+
+      - name: Build Android APK
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::The Android signing secrets are missing; run tools/create-android-key.sh"; exit 1
+          fi
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          printf %s "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_FILE"
+          tools/build-android.sh
+          rm -f "$ANDROID_KEYSTORE_FILE"
+          # Never publish a debug-signed APK.
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          "$apksigner" verify --print-certs "build-android/ChatterGram-$VERSION.apk" | tee signer.txt
+          grep -q 'CN=ChatterGram' signer.txt
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
       - name: Publish release
         run: |
           v=$VERSION
@@ -60,6 +91,11 @@ jobs:
           > ⚠️ **ChatterGram is experimental software.** It is still being developed
           > and tested, may have bugs, and may change without notice. It is provided
           > as is, without warranty of any kind; use it at your own risk.
+
+          **Android (7 or newer, 64-bit phones):** on the phone, download
+          \`ChatterGram-${v}.apk\` and open it; allow installing from your browser
+          or Files app when asked. It installs over an earlier release and keeps
+          your settings. Step by step: [INSTALL.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/INSTALL.md).
 
           **Linux (x86-64):** download the \`.deb\` for your system and install it with
           \`sudo apt install ./chattergram_${v}_<system>_amd64.deb\` (or open it in your
@@ -88,6 +124,7 @@ jobs:
           gh release create "v$v" --verify-tag --title "ChatterGram $v" \
             --notes-file notes.md --prerelease \
             build-deb/*.deb "build-linux/ChatterGram-$v-x86_64.AppImage" \
-            "build-flatpak/ChatterGram-$v-x86_64.flatpak"
+            "build-flatpak/ChatterGram-$v-x86_64.flatpak" \
+            "build-android/ChatterGram-$v.apk"
         env:
           GH_TOKEN: ${{ github.token }}

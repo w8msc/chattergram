@@ -29,7 +29,7 @@ layout; this file holds the conventions to follow on every machine.
     tools/build-flatpak.sh                                 # Linux Flatpak bundle (Docker)
 
 Releases: `.github/workflows/release.yml`, run by hand from the Actions tab,
-asks for the new version and publishes the .deb packages, AppImage and Flatpak as a
+asks for the new version and publishes the .deb packages, AppImage, Flatpak and the signed Android APK as a
 prerelease tagged `v<version>`. The repo stays
 private and no public release is made until the owner says so (the Android
 release signing key is undecided). Linux releases publish `.deb`,

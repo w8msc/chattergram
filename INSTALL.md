@@ -6,7 +6,7 @@
 
 ChatterGram is for licensed amateur radio operators. Downloads are on the
 [Releases page](https://github.com/w8msc/chattergram/releases). These
-instructions are for using the app; to build it yourself, see the
+instructions are for using the app; to build it yourself, start with "Get the source first" in the
 [README](README.md).
 
 - [Android](#android)
@@ -18,8 +18,6 @@ instructions are for using the app; to build it yourself, see the
 You need a phone with **Android 7 or newer** and a 64-bit processor (almost
 every phone made since about 2017). ChatterGram is not in the Google Play
 Store; you install it straight from GitHub.
-
-> **Coming soon:** the Android app is not on the Releases page yet.
 
 ### 1. Download
 
