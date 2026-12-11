@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import 'app_state.dart';
 import 'chat_screen.dart';
+import 'licenses.dart';
 import 'native.dart';
 import 'notice_screen.dart';
 import 'settings.dart';
@@ -17,6 +18,7 @@ const _seed = Color(0xFF125E6E);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerLicenses();
   final settings = await Settings.load();
   final state = AppState(settings, ModemEngine());
   if (const bool.fromEnvironment('CHATTERGRAM_DEMO')) state.loadDemo();
