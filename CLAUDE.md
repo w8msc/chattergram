@@ -60,6 +60,14 @@ packages): guard newer APIs with `QT_VERSION_CHECK`.
   current build (see "Per machine" below), and say which version is installed.
 - **Commit and push only when asked.** Pull before starting work
   (`git pull --rebase`) and push when done: other machines work on this repo.
+- **Every change reaches `main` through a pull request**, docs included:
+  work on a short branch named for the change (e.g. `qso-grid-from-messages`),
+  push it, open a PR, and report when CI (`.github/workflows/ci.yml`, the
+  required check `test`) passes. Never push to `main` directly. The owner
+  merges; don't merge unless told to. Releases run only from `main`. The
+  branch rules are in `.github/ruleset-main.json`; GitHub enforces them
+  only once the repo is public (Free plan), applied with
+  `gh api -X POST repos/w8msc/chattergram/rulesets --input .github/ruleset-main.json`.
 - **Keep desktop and Android in step.** Station rules, macros (tags and
   defaults), call sign handling and QSO logging behave the same in both.
 
