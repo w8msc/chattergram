@@ -106,11 +106,13 @@ void Settings::sanitize() {
 		my_grid.clear();
 	if (my_grid.size() >= 2)
 		my_grid = my_grid.left(2).toUpper() + my_grid.mid(2, 2) + my_grid.mid(4, 2).toLower() + my_grid.mid(6);
-	// Only bands of the selected plan can be chosen in the main window.
-	if (!band.isEmpty() && !band_presets(band_plan, band.toStdString()))
-		band.clear();
 	if (radio_freq_mhz < 0 || radio_freq_mhz > 300000)
 		radio_freq_mhz = 0;
+	// Only bands of the selected plan can be chosen in the main window; any
+	// other comes with a typed frequency (QSO row).
+	if (!band.isEmpty() && !band_presets(band_plan, band.toStdString()) &&
+			adif_band(radio_freq_mhz) != band.toStdString())
+		band.clear();
 	ptt.port = ptt.port.trimmed();
 	ptt.gpio = std::clamp(ptt.gpio, kCm108MinGpio, kCm108MaxGpio);
 	ptt.lead_ms = std::clamp(ptt.lead_ms, 0, kPttMaxDelayMs);
