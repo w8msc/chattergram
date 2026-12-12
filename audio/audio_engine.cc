@@ -10,6 +10,10 @@ Audio input and output on top of miniaudio
 
 #include "miniaudio.h"
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 namespace chattergram {
 
 struct AudioEngine::Impl {
@@ -127,7 +131,15 @@ AudioEngine::~AudioEngine() {
 bool AudioEngine::init(std::string &error) {
 	if (impl->context_ok)
 		return true;
-	ma_result r = ma_context_init(nullptr, 0, nullptr, &impl->context);
+	ma_context_config ctx_cfg = ma_context_config_init();
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+	// The iOS app sets up the audio session itself (AppDelegate.swift):
+	// play and record in measurement mode, which turns off the voice
+	// processing (echo cancelling, noise suppression, AGC) that would mangle
+	// the OFDM symbols. Keep miniaudio from replacing that category.
+	ctx_cfg.coreaudio.sessionCategory = ma_ios_session_category_none;
+#endif
+	ma_result r = ma_context_init(nullptr, 0, &ctx_cfg, &impl->context);
 	if (r != MA_SUCCESS) {
 		error = std::string("cannot initialize audio: ") + ma_result_description(r);
 		return false;

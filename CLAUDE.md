@@ -68,6 +68,11 @@ packages): guard newer APIs with `QT_VERSION_CHECK`.
   branch rules are in `.github/ruleset-main.json`; GitHub enforces them
   only once the repo is public (Free plan), applied with
   `gh api -X POST repos/w8msc/chattergram/rulesets --input .github/ruleset-main.json`.
+- **App ID: `org.chattergram.ChatterGram` on every platform**; don't change
+  it. The owner owns the matching domain, chattergram.org (registered
+  2026-12-12), which Flathub verification needs (a token at
+  `https://chattergram.org/.well-known/org.flathub.VerifiedApps.txt`).
+  Personal iOS builds add a suffix (INSTALL.md, "iPhone").
 - **Keep desktop and Android in step.** Station rules, macros (tags and
   defaults), call sign handling and QSO logging behave the same in both.
 
@@ -105,9 +110,14 @@ packages): guard newer APIs with `QT_VERSION_CHECK`.
   makes that end with a harmless error). The Android phone is installed with
   `tools/build-android.sh install`.
 - **macOS:** the desktop app builds as `build/app/ChatterGram.app` (Homebrew
-  Qt: `-DCMAKE_PREFIX_PATH=$(brew --prefix qt)`). An iOS port of `mobile/` is
-  not done yet; it needs `flutter create --platforms ios .` in `mobile/`, the
-  C++ linked into the app (Flutter native assets or an Xcode build phase,
-  loaded with `DynamicLibrary.process()` instead of opening
-  `libchattergram_ffi.so`), an AVAudioSession for play-and-record in
-  measurement mode (no voice processing), and `NSMicrophoneUsageDescription`.
+  Qt: `-DCMAKE_PREFIX_PATH=$(brew --prefix qt)`). The iOS app (in progress,
+  `mobile/ios/`) builds with `tools/build-ios.sh` (README, "iOS"); the
+  simulator is an iPhone 18 Pro. On iOS the C++ is linked statically into
+  the app (`tools/build-ios-native.sh`, run from the Xcode build phase) and
+  loaded with `DynamicLibrary.process()`; `AppDelegate.swift` owns the
+  AVAudioSession (play and record, measurement mode) and miniaudio is told
+  not to change it.
+  iOS signing is personal: each person's team and bundle ID go in
+  `mobile/ios/Flutter/Local.xcconfig` (`tools/build-ios.sh setup CALL`,
+  git-ignored). Never commit a `DEVELOPMENT_TEAM` or a personal bundle ID
+  into `project.pbxproj`; if Xcode's Signing tab writes one there, revert it.

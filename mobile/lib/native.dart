@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -324,7 +325,13 @@ class AdifRecord {
 /// The native engine. Events are polled every 20 ms and delivered on [events].
 class ModemEngine {
   ModemEngine({DynamicLibrary? library})
-    : _lib = _Lib(library ?? DynamicLibrary.open('libchattergram_ffi.so'));
+    : _lib = _Lib(library ?? _openLibrary());
+
+  /// Android loads the shared library from the APK; on iOS the native code
+  /// is linked into the app itself (tools/build-ios-native.sh).
+  static DynamicLibrary _openLibrary() => Platform.isIOS
+      ? DynamicLibrary.process()
+      : DynamicLibrary.open('libchattergram_ffi.so');
 
   final _Lib _lib;
   final _events = StreamController<EngineEvent>.broadcast();

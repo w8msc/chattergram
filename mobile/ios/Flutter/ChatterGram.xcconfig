@@ -1,0 +1,7 @@
+// Settings shared by the Debug, Release and Profile builds of Runner.
+// Signing is personal: each developer puts their own Apple team (and, with
+// a free Apple ID, their own bundle ID) in Flutter/Local.xcconfig, which is
+// not committed. tools/build-ios.sh setup writes it; see INSTALL.md, "iPhone".
+CHATTERGRAM_BUNDLE_ID = org.chattergram.ChatterGram
+CODE_SIGN_STYLE = Automatic
+#include? "Local.xcconfig"

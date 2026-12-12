@@ -17,6 +17,11 @@ extern "C" {
 
 #if defined(_WIN32)
 #define CG_EXPORT __declspec(dllexport)
+#elif defined(__APPLE__)
+// "used" also keeps the linker from dead-stripping the functions when the
+// library is linked statically into the iOS app, where nothing but Dart's
+// dlsym() refers to them.
+#define CG_EXPORT __attribute__((visibility("default"), used))
 #else
 #define CG_EXPORT __attribute__((visibility("default")))
 #endif

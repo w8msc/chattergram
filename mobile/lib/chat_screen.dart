@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -469,8 +470,11 @@ class _ChatScreenState extends State<ChatScreen> {
                     child: Text('Operator responsibility'),
                   ),
                   const PopupMenuItem(value: 'about', child: Text('About')),
-                  const PopupMenuDivider(),
-                  const PopupMenuItem(value: 'quit', child: Text('Quit')),
+                  // iOS apps don't offer Quit (the app switcher closes them).
+                  if (defaultTargetPlatform != TargetPlatform.iOS) ...[
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(value: 'quit', child: Text('Quit')),
+                  ],
                 ],
               ),
             ],

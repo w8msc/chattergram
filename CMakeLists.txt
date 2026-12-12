@@ -73,8 +73,9 @@ set(CHATTERGRAM_DSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/dsp" CACHE PATH
 # x86-64-v3 enables AVX2; "native" is for local builds only.
 set(CHATTERGRAM_X86_ARCH "x86-64-v2" CACHE STRING "-march value for x86-64 builds (empty to leave alone)")
 
-# Android builds only the app: there is no CLI, and tests can't run on the host.
-if(ANDROID)
+# Android and iOS build only the app: there is no CLI, and tests can't run
+# on the host.
+if(ANDROID OR IOS)
 	set(CHATTERGRAM_BUILD_TESTS OFF CACHE BOOL "Build tests" FORCE)
 endif()
 option(CHATTERGRAM_BUILD_TESTS "Build tests" ON)
@@ -127,7 +128,13 @@ add_library(chattergram_audio STATIC
 	audio/miniaudio.c)
 target_include_directories(chattergram_audio PUBLIC audio)
 target_include_directories(chattergram_audio PRIVATE "${miniaudio_SOURCE_DIR}")
-if(APPLE)
+if(IOS)
+	# miniaudio's iOS backend uses AVAudioSession, so it must be compiled as
+	# Objective-C. The frameworks are linked by the Xcode project
+	# (mobile/ios), which links this library statically into the app.
+	target_compile_definitions(chattergram_audio PRIVATE MA_NO_RUNTIME_LINKING)
+	set_source_files_properties(audio/miniaudio.c PROPERTIES COMPILE_OPTIONS "-x;objective-c")
+elseif(APPLE)
 	# Link Core Audio directly instead of dlopen()ing it at runtime.
 	target_compile_definitions(chattergram_audio PRIVATE MA_NO_RUNTIME_LINKING)
 	target_link_libraries(chattergram_audio PUBLIC
@@ -144,11 +151,11 @@ add_library(chattergram_ptt STATIC
 	ptt/ptt.cc
 	ptt/ptt.hh)
 target_include_directories(chattergram_ptt PUBLIC ptt)
-if(APPLE)
+if(APPLE AND NOT IOS)
 	target_link_libraries(chattergram_ptt PUBLIC "-framework CoreFoundation" "-framework IOKit")
 endif()
 
-if(NOT ANDROID)
+if(NOT ANDROID AND NOT IOS)
 	add_executable(chattergram-cli cli/main.cc)
 	target_link_libraries(chattergram-cli PRIVATE chattergram_core chattergram_audio chattergram_ptt)
 	chattergram_use_version(chattergram-cli)
