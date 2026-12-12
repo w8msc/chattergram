@@ -69,6 +69,15 @@ String normalizeGrid(String grid) {
   return mid(0, 2).toUpperCase() + mid(2, 2) + mid(4, 2).toLowerCase() + mid(6);
 }
 
+/// MHz with at least 3 decimals, more when needed: "145.530", "14.0705".
+String formatMhz(double mhz) {
+  var f = mhz.toStringAsFixed(6);
+  while (f.endsWith('0') && f.length - f.indexOf('.') > 4) {
+    f = f.substring(0, f.length - 1);
+  }
+  return f;
+}
+
 /// Call signs are always upper case: converts as they are typed or pasted.
 class UpperCaseFormatter extends TextInputFormatter {
   const UpperCaseFormatter();
@@ -133,6 +142,10 @@ class Settings {
   String band = ''; // ADIF band, e.g. "2m"; empty = not set
   double freqMhz = 0; // 0 = not set
 
+  /// Whether the main screen shows the waterfall; its button in the top bar
+  /// saves this with [setShowWaterfall].
+  bool showWaterfall = true;
+
   /// The operator notice version accepted at start, 0 = none. Saved only by
   /// [acceptNotice], so saving settings can't reset it.
   int noticeAccepted = 0;
@@ -164,7 +177,8 @@ class Settings {
       ..noticeAccepted = p.getInt('noticeAccepted') ?? 0
       ..inputDevice = p.getString('inputDevice') ?? ''
       ..outputDevice = p.getString('outputDevice') ?? ''
-      ..callAlert = p.getBool('callAlert') ?? true;
+      ..callAlert = p.getBool('callAlert') ?? true
+      ..showWaterfall = p.getBool('showWaterfall') ?? true;
     // "ANONYMOUS" was Rattlegram's placeholder, not a call sign.
     if (!validCallSign(s.callSign) || s.callSign == 'ANONYMOUS') {
       s.callSign = '';
@@ -197,6 +211,12 @@ class Settings {
     noticeAccepted = version;
     final p = await SharedPreferences.getInstance();
     await p.setInt('noticeAccepted', version);
+  }
+
+  Future<void> setShowWaterfall(bool show) async {
+    showWaterfall = show;
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('showWaterfall', show);
   }
 
   Future<void> save() async {

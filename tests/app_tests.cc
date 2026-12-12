@@ -16,8 +16,10 @@ Optionally pass a path to save a screenshot of the main window.
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSettings>
 #include <QStandardItemModel>
+#include <QTextBlock>
 #include <QTextEdit>
 #include <QTimeZone>
 #include <QTimer>
@@ -311,6 +313,108 @@ void test_missing_devices() {
 	worker.shutdown();
 }
 
+// The time, call and info sit beside the messages, not between them.
+void test_message_pane() {
+	RxView view;
+	view.resize(800, 300);
+	view.show();
+	LogEntry e;
+	e.time = QDateTime::currentDateTimeUtc();
+	e.kind = LogEntry::Kind::Received;
+	e.call = "DL1ABC";
+	e.info = "Received";
+	e.text = "  /\\_/\\\n ( o.o )";
+	view.append(e);
+	e.call = "K1ABC";
+	e.text = "  > ^ <";
+	view.append(e);
+	e.info = "Received ping";
+	e.text.clear();
+	view.append(e);
+	QApplication::processEvents();
+	if (qEnvironmentVariableIsSet("PANE_SHOT"))
+		view.grab().save(qEnvironmentVariable("PANE_SHOT"));
+	CHECK(view.toPlainText() == "  /\\_/\\\n ( o.o )\n  > ^ <\nReceived ping", "pane text: '%s'",
+		qPrintable(view.toPlainText()));
+
+	auto *info = view.findChild<QWidget *>("messageInfo");
+	CHECK(info && info->width() > 100 && info->geometry().right() < view.viewport()->geometry().left() + 1,
+		"info column not left of the messages");
+	if (!info)
+		return;
+	// Clicking down the column finds each message's call once, in order.
+	QStringList clicked;
+	QObject::connect(&view, &RxView::callClicked, [&](const QString &call) { clicked.append(call); });
+	QFont small = view.font();
+	small.setPointSizeF(small.pointSizeF() * 0.85);
+	const int call_x = 20 + QFontMetrics(small).horizontalAdvance("00:00:00Z");
+	auto calls = [&] {
+		QStringList found;
+		int last_row = -1;
+		for (int y = 0; y < info->height(); ++y) {
+			clicked.clear();
+			QMouseEvent release(QEvent::MouseButtonRelease, QPointF(call_x, y), info->mapToGlobal(QPointF(call_x, y)),
+				Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+			QApplication::sendEvent(info, &release);
+			if (clicked.isEmpty())
+				continue;
+			// Lines may touch, so tell them apart by the message's line.
+			int row = view.cursorForPosition(QPoint(0, y)).blockNumber();
+			if (row != last_row)
+				found.append(clicked.first());
+			last_row = row;
+		}
+		return found.join(' ');
+	};
+	CHECK(calls() == "DL1ABC K1ABC K1ABC", "calls in the column: '%s'", qPrintable(calls()));
+
+	// Each part of a split text has its own info, and so do received messages
+	// that follow closely, with no gap between the messages.
+	auto line_step = [&](int block) {
+		QTextDocument *d = view.document();
+		return view.cursorRect(QTextCursor(d->findBlockByNumber(block + 1))).top() -
+			view.cursorRect(QTextCursor(d->findBlockByNumber(block))).top();
+	};
+	view.clearAll();
+	e.kind = LogEntry::Kind::Sent;
+	e.call = "W1AW";
+	e.parts = 3;
+	for (e.part = 1; e.part <= 3; ++e.part) {
+		e.text = QString("art %1").arg(e.part);
+		view.append(e);
+	}
+	e.kind = LogEntry::Kind::Received;
+	e.part = e.parts = 1;
+	e.info = "Received";
+	e.call = "DL1ABC";
+	e.text = "one";
+	view.append(e);
+	e.time = e.time.addSecs(4);
+	e.text = "two";
+	view.append(e);
+	e.time = e.time.addSecs(60);
+	e.text = "later";
+	view.append(e);
+	QApplication::processEvents();
+	CHECK(calls() == "W1AW W1AW W1AW DL1ABC DL1ABC DL1ABC", "calls after split messages: '%s'", qPrintable(calls()));
+	const int row = QFontMetrics(view.font()).lineSpacing();
+	for (int i = 0; i < 5; ++i)
+		CHECK(line_step(i) <= row + 1, "gap after message %d: %d, line %d", i, line_step(i), row);
+
+	// Past the limit the oldest go and the column still matches the text.
+	for (int i = 0; i < kMaxLogEntries; ++i) {
+		e.call = "N8SL";
+		e.time = e.time.addSecs(60);
+		e.text = QString("message %1").arg(i);
+		view.append(e);
+	}
+	QApplication::processEvents();
+	CHECK(view.verticalScrollBar()->value() == view.verticalScrollBar()->maximum(), "pane not at the newest message");
+	CHECK(calls().endsWith("N8SL"), "newest message's call not found: '%s'", qPrintable(calls()));
+	view.clearAll();
+	CHECK(view.toPlainText().isEmpty() && info->width() == 0, "pane not cleared");
+}
+
 int main(int argc, char **argv) {
 	qputenv("QT_QPA_PLATFORM", "offscreen");
 	QApplication app(argc, argv);
@@ -328,6 +432,7 @@ int main(int argc, char **argv) {
 	test_operator_notice();
 	test_keep_awake();
 	test_missing_devices();
+	test_message_pane();
 	test_qso_time_entry();
 	test_us_band_plan_only();
 
@@ -480,21 +585,22 @@ int main(int argc, char **argv) {
 		for (auto *c : window.findChildren<QComboBox *>()) {
 			if (c->findData(QString("1.25m")) >= 0)
 				band = c;
-			else if (c->itemText(0) == "No band" || c->itemText(0) == "Frequency")
+			else if (c->findText("Manual Frequency") >= 0)
 				preset = c;
 		}
 		CHECK(band && preset, "band/preset dropdowns missing");
 		if (band && preset) {
 			CHECK(band->findData(QString("4m")) < 0, "4m offered under the US plan");
-			CHECK(!preset->isEnabled(), "presets enabled without a band");
+			CHECK(preset->count() == 1 && preset->currentIndex() == -1, "presets offered without a band");
 			band->setCurrentIndex(band->findData(QString("2m")));
-			CHECK(preset->isEnabled(), "presets disabled for 2m");
 			QStringList items;
 			for (int i = 0; i < preset->count(); ++i)
 				if (!preset->itemText(i).isEmpty())
 					items << preset->itemText(i);
-			CHECK(items.contains("145.510 FM") && items.contains("145.700 USB") && items.size() == 11,
+			CHECK(items.contains("145.510 FM") && items.contains("145.700 USB") && items.last() == "Manual Frequency" && items.size() == 11,
 				"2m presets: %s", qPrintable(items.join(" | ")));
+			CHECK(preset->currentIndex() == -1 && preset->placeholderText() == "Frequency" && preset->findText("Frequency") < 0,
+				"\"Frequency\" is an entry, or something is selected before choosing");
 			preset->setCurrentIndex(preset->findText("145.530 FM"));
 			CHECK(std::fabs(QSettings().value("adif/radioFrequency").toDouble() - 145.53) < 1e-9, "preset not saved");
 			CHECK(QSettings().value("adif/band").toString() == "2m", "band not saved");
@@ -571,6 +677,46 @@ int main(int argc, char **argv) {
 			CHECK(adi.contains("<CALL:5>K1ABC <QSO_DATE:8>" + today) && other->text().isEmpty(),
 				"QSO without times not logged: %s", qPrintable(adi));
 			CHECK(adi.count("<GRIDSQUARE:") == 1, "grid written without one entered: %s", qPrintable(adi));
+
+			// A typed frequency is logged with the band it lies in, also one
+			// without presets, and stays for the next QSO.
+			auto *freq = window.findChild<QLineEdit *>("qsoFreq");
+			CHECK(freq && freq->text() == "145.700", "preset not shown in the QSO row: '%s'",
+				freq ? qPrintable(freq->text()) : "no field");
+			// It is locked until Manual Frequency is chosen among the presets.
+			QComboBox *presets = nullptr;
+			for (auto *c : window.findChildren<QComboBox *>())
+				if (c->findText("Manual Frequency") >= 0)
+					presets = c;
+			CHECK(presets, "no Manual Frequency choice");
+			if (freq && presets) {
+				CHECK(!freq->isEnabled(), "frequency unlocked with a preset chosen");
+				presets->setCurrentIndex(presets->findText("Manual Frequency"));
+				CHECK(freq->isEnabled() && freq->text() == "145.700", "Manual Frequency didn't unlock the field");
+				presets->setCurrentIndex(presets->findText("145.530 FM"));
+				CHECK(!freq->isEnabled() && freq->text() == "145.530", "a preset didn't lock the field again");
+				presets->setCurrentIndex(presets->findText("Manual Frequency"));
+				other->setText("W1AW");
+				freq->setText("14,0705");
+				log_button->click();
+				adi = read_log();
+				CHECK(adi.contains("<FREQ:7>14.0705 <BAND:3>20m"), "typed frequency: %s", qPrintable(adi));
+				CHECK(freq->text() == "14.0705", "frequency not kept: '%s'", qPrintable(freq->text()));
+				CHECK(freq->isEnabled() && presets->currentText() == "Manual Frequency", "locked after logging");
+				other->setText("W2XYZ");
+				freq->setText("99.5");
+				log_button->click();
+				CHECK(!read_log().contains("W2XYZ") && other->text() == "W2XYZ", "99.5 MHz accepted");
+				CHECK(QSettings().value("adif/band").toString() == "20m", "band changed by a refused frequency");
+				freq->setText("146.52");
+				log_button->click();
+				CHECK(read_log().contains("<FREQ:6>146.52 <BAND:2>2m"), "back to 2m: %s", qPrintable(read_log()));
+				const auto logged = read_log().count("<FREQ:");
+				other->setText("W3ABC");
+				freq->clear();
+				log_button->click();
+				CHECK(read_log().contains("W3ABC") && read_log().count("<FREQ:") == logged, "blank frequency logged");
+			}
 
 			// Bad time is refused and nothing more is written.
 			other->setText("G4XYZ");

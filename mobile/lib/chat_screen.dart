@@ -254,9 +254,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<double?> _askFrequency() async {
     final c = TextEditingController(
-      text: state.settings.freqMhz > 0
-          ? state.settings.freqMhz.toStringAsFixed(3)
-          : '',
+      text: state.settings.freqMhz > 0 ? formatMhz(state.settings.freqMhz) : '',
     );
     final result = await showDialog<double>(
       context: context,
@@ -395,6 +393,14 @@ class _ChatScreenState extends State<ChatScreen> {
       builder: (context, _) {
         final scheme = Theme.of(context).colorScheme;
         final locked = !state.settings.stationComplete;
+        // On its side the phone has little height: the status goes to the top
+        // bar and Clear to the macro row, instead of a line of their own.
+        final landscape =
+            MediaQuery.orientationOf(context) == Orientation.landscape;
+        final station = locked
+            ? 'Transmit locked – tap to set ${state.settings.stationMissing.join(' & ')}'
+            : '${state.settings.callSign} · ${state.settings.grid}';
+        final onClear = state.messages.isEmpty ? null : _confirmClear;
         return Scaffold(
           appBar: AppBar(
             // Tapping the title opens the station settings.
@@ -406,9 +412,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 children: [
                   const Text('ChatterGram'),
                   Text(
-                    locked
-                        ? 'Transmit locked – tap to set ${state.settings.stationMissing.join(' & ')}'
-                        : '${state.settings.callSign} · ${state.settings.grid}',
+                    landscape && state.status.isNotEmpty
+                        ? '$station · ${state.status}'
+                        : station,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: locked ? scheme.error : null),
@@ -418,6 +424,18 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             actions: [
               _TxIndicator(state: state),
+              IconButton(
+                tooltip: state.settings.showWaterfall
+                    ? 'Hide waterfall'
+                    : 'Show waterfall',
+                isSelected: state.settings.showWaterfall,
+                icon: const Icon(Icons.waves),
+                onPressed: () => setState(() {
+                  state.settings.setShowWaterfall(
+                    !state.settings.showWaterfall,
+                  );
+                }),
+              ),
               PopupMenuButton<String>(
                 onSelected: (v) {
                   switch (v) {
@@ -482,8 +500,9 @@ class _ChatScreenState extends State<ChatScreen> {
           body: SafeArea(
             child: Column(
               children: [
-                // Always shown.
-                SizedBox(height: 88, child: Waterfall(engine: state.engine)),
+                // Shown or hidden with the button in the top bar.
+                if (state.settings.showWaterfall)
+                  SizedBox(height: 88, child: Waterfall(engine: state.engine)),
                 _OtherStationBar(
                   state: state,
                   onEdit: _editOtherCall,
@@ -496,35 +515,52 @@ class _ChatScreenState extends State<ChatScreen> {
                     onLongPress: _messageActions,
                   ),
                 ),
-                // Status on the left, Clear on the right: always here,
-                // between the messages and the macros (like the desktop's
-                // Clear Received).
-                Padding(
-                  padding: const EdgeInsets.only(left: 12, right: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          state.status,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
+                // Status on the left, Clear on the right, between the messages
+                // and the macros (like the desktop's Clear Messages).
+                if (!landscape)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12, right: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            state.status,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                         ),
-                      ),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: const Icon(
+                            Icons.delete_sweep_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Clear'),
+                          onPressed: onClear,
                         ),
-                        icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                        label: const Text('Clear'),
-                        onPressed: state.messages.isEmpty
-                            ? null
-                            : _confirmClear,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _MacroBar(
+                        state: state,
+                        onRun: _runMacro,
+                        onEdit: _editMacros,
+                      ),
+                    ),
+                    if (landscape)
+                      IconButton(
+                        tooltip: 'Clear messages',
+                        icon: const Icon(Icons.delete_sweep_outlined),
+                        onPressed: onClear,
+                      ),
+                  ],
                 ),
-                _MacroBar(state: state, onRun: _runMacro, onEdit: _editMacros),
                 _ComposeBar(
                   state: state,
                   controller: _compose,
@@ -546,7 +582,7 @@ class _ChatScreenState extends State<ChatScreen> {
 String _bandLabel(AppState state) {
   final s = state.settings;
   if (s.band.isEmpty && s.freqMhz <= 0) return 'Band ▾';
-  final f = s.freqMhz > 0 ? s.freqMhz.toStringAsFixed(3) : '';
+  final f = s.freqMhz > 0 ? formatMhz(s.freqMhz) : '';
   return '${[s.band, f].where((x) => x.isNotEmpty).join(' · ')} ▾';
 }
 

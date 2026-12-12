@@ -32,7 +32,20 @@ class _QsoSheetState extends State<QsoSheet> {
   late final _rstSent = TextEditingController(text: state.rstSent);
   late final _rstRcvd = TextEditingController(text: state.rstRcvd);
   late final _grid = TextEditingController(text: state.theirGrid);
+  // The frequency in use: logged as FREQ, and kept for the next QSO.
+  late final _freq = TextEditingController(
+    text: state.settings.freqMhz > 0 ? formatMhz(state.settings.freqMhz) : '',
+  );
   String? _error;
+
+  double get _mhz =>
+      double.tryParse(_freq.text.trim().replaceAll(',', '.')) ?? 0;
+
+  /// The band logged: the one the typed frequency lies in ('' if none), or
+  /// with no frequency the one chosen on the main screen.
+  String get _band => _freq.text.trim().isEmpty
+      ? state.settings.band
+      : state.engine.adifBand(_mhz);
 
   @override
   void dispose() {
@@ -40,7 +53,16 @@ class _QsoSheetState extends State<QsoSheet> {
     state.rstSent = _rstSent.text.trim();
     state.rstRcvd = _rstRcvd.text.trim();
     state.theirGrid = _grid.text.trim();
-    for (final c in [_call, _date_, _start, _end, _rstSent, _rstRcvd, _grid]) {
+    for (final c in [
+      _call,
+      _date_,
+      _start,
+      _end,
+      _rstSent,
+      _rstRcvd,
+      _grid,
+      _freq,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -84,7 +106,14 @@ class _QsoSheetState extends State<QsoSheet> {
     if (start == null) {
       error =
           'Enter the date as YYYY-MM-DD and the start time as HH:MM:SS (UTC)';
+    } else if (_freq.text.trim().isNotEmpty && _band.isEmpty) {
+      error =
+          '${_freq.text} MHz is not in an amateur band; correct it or leave it blank';
     } else {
+      final (band, mhz) = (_band, _mhz);
+      if (band != state.settings.band || mhz != state.settings.freqMhz) {
+        await state.setBandAndFrequency(band, mhz);
+      }
       error = await state.logQso(
         call: _call.text.trim(),
         start: start,
@@ -125,9 +154,12 @@ class _QsoSheetState extends State<QsoSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final s = state.settings;
-    final freq = s.freqMhz > 0 ? ' · ${s.freqMhz.toStringAsFixed(3)} MHz' : '';
-    final band = s.band.isEmpty && freq.isEmpty ? 'not set' : '${s.band}$freq';
+    final band = _band;
+    final bandNote = _freq.text.trim().isEmpty
+        ? 'Band: ${band.isEmpty ? 'not set' : band} (set on the main screen)'
+        : band.isEmpty
+        ? 'Not in an amateur band'
+        : 'Band: $band (from the frequency)';
     InputDecoration box(String label, [String? hint]) => InputDecoration(
       labelText: label,
       hintText: hint,
@@ -183,16 +215,37 @@ class _QsoSheetState extends State<QsoSheet> {
               ],
             ),
             const SizedBox(height: 8),
-            TextField(
-              controller: _date_,
-              keyboardType: TextInputType.datetime,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp('[0-9-]')),
-                LengthLimitingTextInputFormatter(10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _date_,
+                    keyboardType: TextInputType.datetime,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp('[0-9-]')),
+                      LengthLimitingTextInputFormatter(10),
+                    ],
+                    decoration: box('Date', 'yyyy-mm-dd'),
+                    onEditingComplete: () =>
+                        _date_.text = normalizeQsoDate(_date_.text),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _freq,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp('[0-9.,]')),
+                      LengthLimitingTextInputFormatter(11),
+                    ],
+                    decoration: box('Frequency (MHz)', 'e.g. 145.530'),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
               ],
-              decoration: box('Date', 'yyyy-mm-dd'),
-              onEditingComplete: () =>
-                  _date_.text = normalizeQsoDate(_date_.text),
             ),
             const SizedBox(height: 8),
             Row(
@@ -245,7 +298,7 @@ class _QsoSheetState extends State<QsoSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Band: $band (set on the main screen)',
+              bandNote,
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),

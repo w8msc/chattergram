@@ -75,6 +75,7 @@ private:
 		QByteArray payload; // empty = ping
 		QString call;       // call sign to transmit under
 		QString info;       // log label
+		int part = 1, parts = 1; // of a text split into several messages
 	};
 
 	QWidget *createTransmitPane();
@@ -125,7 +126,8 @@ private:
 	// The call-sign ding, on settings.alert_device (never the radio).
 	void playCallAlert();
 
-	void log(LogEntry::Kind kind, const QString &call, const QString &info, const QString &text = QString());
+	void log(LogEntry::Kind kind, const QString &call, const QString &info, const QString &text = QString(),
+		int part = 1, int parts = 1);
 
 	// Appends one ADIF record; their_call is the other station.
 	void logAdif(const QString &their_call, const QString &comment);
@@ -146,6 +148,14 @@ private:
 	void rebuildBandCombo();
 
 	void rebuildPresetCombo();
+
+	// Shows the current frequency in the QSO row; the field can be edited
+	// only while Manual Frequency is selected.
+	void showFrequency();
+
+	// Takes the frequency typed in the QSO row as the current one, with the
+	// band it lies in. False if it is outside the amateur bands.
+	bool useTypedFrequency();
 
 
 
@@ -171,8 +181,9 @@ private:
 	QLabel *my_call;
 	QComboBox *band_combo;
 	QComboBox *preset_combo;
+	bool manual_frequency = false; // Manual Frequency selected in preset_combo
 	QLineEdit *qso_date, *qso_start, *qso_end;
-	QLineEdit *qso_rst_sent, *qso_rst_rcvd, *qso_grid;
+	QLineEdit *qso_rst_sent, *qso_rst_rcvd, *qso_grid, *qso_freq;
 	bool updating_combos = false;
 	QLabel *tx_indicator;
 	QPushButton *send_button, *ping_button;

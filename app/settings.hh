@@ -142,6 +142,8 @@ struct LogEntry {
 	QString call;
 	QString info;  // "Received", "Transmitted", "Received ping", ...
 	QString text;  // message body, empty for info lines
+	// Sent text that was split: this is part number `part` of `parts`.
+	int part = 1, parts = 1;
 };
 
 // One message log line, UTF-8, time in UTC. Continuation lines of a

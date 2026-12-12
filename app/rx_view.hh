@@ -1,7 +1,8 @@
 /*
 Receive pane: running log of received and sent messages, oldest at the top
 
-Call signs are links; clicking one selects that station for <CALL>.
+A column on the left has one line for each message: time, call sign and
+info. Clicking a call sign there selects that station for <CALL>.
 */
 
 #pragma once
@@ -47,19 +48,25 @@ signals:
 	void rstSentSelected(const QString &rst);
 
 protected:
-	void mouseReleaseEvent(QMouseEvent *event) override;
-
-	void mouseMoveEvent(QMouseEvent *event) override;
+	void resizeEvent(QResizeEvent *event) override;
 
 	void contextMenuEvent(QContextMenuEvent *event) override;
 
 	void changeEvent(QEvent *event) override;
 
 private:
-	void render(const LogEntry &entry);
+	class InfoColumn;
+
+	// Adds entries[index] to the end of the document.
+	void render(int index);
+
+	void placeInfo();
+
+	void showMenu(const QPoint &global_pos, const QString &clicked_call);
 
 	void rebuild();
 
+	InfoColumn *info;
 	QList<LogEntry> entries;
 };
 

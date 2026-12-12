@@ -151,8 +151,8 @@ ARM only. On Android the microphone is opened unprocessed (no noise
 suppression or AGC, which damage the signal). For ham, the bar under the
 waterfall has the band and frequency (the desktop's band plan presets, or
 any frequency) and a Log QSO button: the form takes the other station, UTC
-date and times (filled in as messages are exchanged), reports and their
-grid, and appends the QSO to `chattergram.adif` with the desktop's ADIF
+date and times (filled in as messages are exchanged), frequency, reports and
+their grid, and appends the QSO to `chattergram.adif` with the desktop's ADIF
 writer; ⋮ → Share ADIF log sends it to another app. Not in the Android app
 yet: PTT (use the radio's VOX).
 For screenshots, build with `--dart-define=CHATTERGRAM_DEMO=true` to start
@@ -190,12 +190,34 @@ to use on phones.
 
 ## App
 
-The waterfall on top, then the Messages pane
-(empty at startup, holds this session only; sent text in red; click a call
-sign to make it the other station), the transmit pane below it (empty at
-startup; Cmd/Ctrl+Return transmits; text over 170 bytes is split into several
-messages and queued) and twelve macro buttons (F1-F12, right-click to edit).
-Drag the dividers to resize the panes; the sizes are remembered.
+The waterfall on top, then the Messages pane (empty at startup, holds this
+session only; sent text in red; a column on the left has one line for each
+message with the time, call sign and info, so ASCII art sent as several
+messages stays in one piece; click a call sign there to make it the other
+station), the transmit pane below it (empty at startup; Cmd/Ctrl+Return
+transmits; text over 170 bytes is split into several messages and queued) and
+twelve macro buttons (F1-F12, right-click to edit). Drag the dividers to
+resize the panes; the sizes are remembered.
+
+**ASCII art: one character may need more than 1 byte.** The limit of 170 is
+in bytes (UTF-8), not characters. Plain keyboard characters (letters, digits,
+`/ \ | _ #`, the space) take 1 byte each, but much "ASCII art" is drawn with
+other characters: accented letters take 2 bytes, Braille patterns (`⣿`), blocks
+(`█`) and lines (`─`) take 3, and emoji take 4 or more. The blank in Braille
+art is usually a 3-byte Braille character too, not a space.
+
+| Art drawn with | Bytes per character | Longest line that fits in one message |
+|---|---|---|
+| Plain keyboard characters | 1 | 170 characters |
+| Braille, blocks, lines | 3 | 56 characters |
+
+A longer line is split into two messages and the art breaks there, for the
+receiving station too, so keep lines within these widths. The byte count under
+the transmit pane shows the size of the whole text.
+
+In the Android app, the waves button in the top bar hides or shows the
+waterfall, which leaves more room for messages with the phone on its side. The
+choice is remembered.
 
 ChatterGram is for amateur radio (ham) only. On first start (and again if
 its wording changes) the app shows an operator responsibility notice: you
@@ -308,8 +330,12 @@ their grid square are always optional. Log QSO (Cmd/Ctrl+L) ends the QSO
 at that moment: it sets the end date and time to now (and the date and
 start too, if they are blank), then writes one record with QSO_DATE,
 TIME_ON, QSO_DATE_OFF, TIME_OFF, RST_SENT, RST_RCVD and GRIDSQUARE and
-clears the call and all QSO fields. The Android app's Log QSO sheet does
-the same. Optionally (off by default, since it would duplicate logged QSOs)
+clears the call and all QSO fields. The MHz field shows the preset
+chosen in the top bar; select Manual Frequency there to unlock it and type any
+amateur frequency (e.g. 14.0705). The band follows the frequency, and both
+stay for the next QSO. Leave it blank to log the band alone. A
+frequency outside the amateur bands is refused. The Android app's Log QSO
+sheet does the same, with a frequency field that is always open. Optionally (off by default, since it would duplicate logged QSOs)
 every received message can be logged as well. Records go to an ADIF 3.1.8
 ADIF file, by default
 `~/Documents/ChatterGram/chattergram.adif` (Settings → Station & Log; File →

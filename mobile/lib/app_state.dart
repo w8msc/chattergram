@@ -117,7 +117,7 @@ class AppState extends ChangeNotifier {
     await settings.save();
     setStatus(
       mhz > 0
-          ? 'Set your radio to ${mhz.toStringAsFixed(3)} MHz${mode == null ? '' : ' $mode'}'
+          ? 'Set your radio to ${formatMhz(mhz)} MHz${mode == null ? '' : ' $mode'}'
           : band.isEmpty
           ? 'No band set'
           : 'Band: $band',
@@ -483,7 +483,8 @@ class AppState extends ChangeNotifier {
             setStatus('Their grid: $grid');
           }
         }
-        _log(MessageKind.received, e.callSign, 'Received', text);
+        // Leading spaces stay in the message: ASCII art needs them.
+        _log(MessageKind.received, e.callSign, 'Received', e.text.trimRight());
         if (settings.callAlert &&
             e.callSign != settings.callSign &&
             engine.namesCall(text, settings.callSign)) {

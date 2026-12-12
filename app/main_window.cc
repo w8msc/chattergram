@@ -64,8 +64,19 @@ constexpr int kStatusTimeoutMs = 10000;
 // finish decoding.
 constexpr int kQueueGapMs = 750;
 
+// Value of the Manual Frequency entry among the presets (in MHz).
+constexpr double kManualFrequency = -1;
+
 QString describe(const QString &shortcut_text, const QKeySequence &key) {
 	return QStringLiteral("%1 (%2)").arg(shortcut_text, key.toString(QKeySequence::NativeText));
+}
+
+// MHz with at least 3 decimals, more when needed: "145.530", "14.0705".
+QString format_mhz(double mhz) {
+	QString f = QString::number(mhz, 'f', 6);
+	while (f.endsWith('0') && f.size() - f.indexOf('.') > 4)
+		f.chop(1);
+	return f;
 }
 
 }
@@ -121,17 +132,29 @@ MainWindow::MainWindow(QWidget *parent)
 	station->addWidget(band_combo);
 	preset_combo = new QComboBox(central);
 	preset_combo->setFocusPolicy(Qt::ClickFocus);
-	// Room for the longest label, e.g. "2304.150 USB".
+	// Room for the longest label, "Manual Frequency".
 	preset_combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-	preset_combo->setMinimumContentsLength(13);
+	preset_combo->setMinimumContentsLength(16);
+	// The whole list without scrolling, Manual Frequency at the end included.
+	preset_combo->setMaxVisibleItems(20);
 	connect(preset_combo, &QComboBox::currentIndexChanged, this, [this] {
 		if (updating_combos)
 			return;
 		QVariant v = preset_combo->currentData();
 		if (!v.isValid())
 			return;
+		manual_frequency = v.toDouble() == kManualFrequency;
+		if (manual_frequency) {
+			// Unlock the field, starting from the frequency in use.
+			showFrequency();
+			qso_freq->setFocus();
+			qso_freq->selectAll();
+			setStatus(tr("Type the frequency in the MHz box"), true);
+			return;
+		}
 		settings.radio_freq_mhz = v.toDouble();
 		settings.save();
+		showFrequency();
 		if (settings.radio_freq_mhz > 0)
 			setStatus(tr("Set your radio to %1 MHz %2").arg(preset_combo->currentText().section(' ', 0, 0),
 				preset_combo->currentText().section(' ', 1)), true);
@@ -499,6 +522,9 @@ void MainWindow::rebuildBandCombo() {
 		QString name = QString::fromStdString(b.band);
 		band_combo->addItem(name, name);
 	}
+	// A typed frequency can be in a band without presets, e.g. 20m.
+	if (!settings.band.isEmpty() && band_combo->findData(settings.band) < 0)
+		band_combo->addItem(settings.band, settings.band);
 	int i = band_combo->findData(settings.band);
 	band_combo->setCurrentIndex(i < 0 ? 0 : i);
 	band_combo->setToolTip(tr("Band in use (%1 band plan), written to the BAND field of the ADIF log.")
@@ -508,45 +534,71 @@ void MainWindow::rebuildBandCombo() {
 }
 
 void MainWindow::rebuildPresetCombo() {
-	auto format = [](double mhz) {
-		// 3 decimals, or 4 for 12.5 kHz channels such as 70.3125.
-		QString f = QString::number(mhz, 'f', 4);
-		if (f.endsWith('0'))
-			f.chop(1);
-		return f;
-	};
 	updating_combos = true;
 	preset_combo->clear();
 	const BandPresets *b = band_presets(settings.band_plan, settings.band.toStdString());
-	preset_combo->setEnabled(b != nullptr);
-	preset_combo->addItem(b ? tr("Frequency") : tr("No band"), 0.0);
-	int current = 0;
+	// Shown while nothing is selected; not an entry of the list.
+	preset_combo->setPlaceholderText(b ? tr("Frequency") : settings.band.isEmpty() ? tr("No band") : tr("No presets"));
+	int current = -1;
 	if (b) {
 		auto add = [&](const std::vector<FrequencyPreset> &list, const QString &mode) {
-			preset_combo->insertSeparator(preset_combo->count());
+			if (preset_combo->count() > 0)
+				preset_combo->insertSeparator(preset_combo->count());
 			for (const FrequencyPreset &p : list) {
-				preset_combo->addItem(tr("%1 %2").arg(format(p.mhz), mode), p.mhz);
+				preset_combo->addItem(tr("%1 %2").arg(format_mhz(p.mhz), mode), p.mhz);
 				if (std::fabs(p.mhz - settings.radio_freq_mhz) < 1e-6)
 					current = preset_combo->count() - 1;
 			}
 		};
 		add(b->fm, tr("FM"));
 		add(b->usb, tr("USB"));
-		if (current == 0 && settings.radio_freq_mhz > 0) {
-			// A frequency typed into Settings that isn't a preset.
-			preset_combo->insertSeparator(preset_combo->count());
-			preset_combo->addItem(tr("%1 custom").arg(format(settings.radio_freq_mhz)), settings.radio_freq_mhz);
-			current = preset_combo->count() - 1;
-		}
 		preset_combo->setToolTip(tr("Presets in MHz from the %1 band plan: %2.\n"
 			"FM: tune to the channel. USB: set the dial here; the signal sits 0.7-2.3 kHz above it.\n"
+			"Manual Frequency: type any other in the QSO row.\n"
 			"The selection is logged as FREQ in the ADIF log. Check local band plans and coordination.")
 			.arg(QString::fromLatin1(band_plan_name(settings.band_plan)), QString::fromStdString(b->segment)));
 	} else {
-		preset_combo->setToolTip(tr("Choose a band to see frequency presets."));
+		preset_combo->setToolTip(settings.band.isEmpty() ? tr("Choose a band to see frequency presets, or Manual Frequency to type one.")
+			: tr("There are no presets for %1; choose Manual Frequency to type one.").arg(settings.band));
 	}
-	preset_combo->setCurrentIndex(current);
+	// Last, under the presets.
+	if (b)
+		preset_combo->insertSeparator(preset_combo->count());
+	preset_combo->addItem(tr("Manual Frequency"), kManualFrequency);
+	const int manual = preset_combo->count() - 1;
+	// A frequency that isn't a preset was typed (QSO row or Settings).
+	if (current < 0 && settings.radio_freq_mhz > 0)
+		manual_frequency = true;
+	preset_combo->setCurrentIndex(manual_frequency ? manual : current);
 	updating_combos = false;
+	showFrequency();
+}
+
+void MainWindow::showFrequency() {
+	qso_freq->setText(settings.radio_freq_mhz > 0 ? format_mhz(settings.radio_freq_mhz) : QString());
+	qso_freq->setEnabled(manual_frequency);
+}
+
+bool MainWindow::useTypedFrequency() {
+	const QString text = qso_freq->text().trimmed().replace(',', '.');
+	double mhz = 0;
+	// Blank: no FREQ in the log, and the band stays as chosen.
+	QString band = settings.band;
+	if (!text.isEmpty()) {
+		mhz = text.toDouble();
+		band = QString::fromStdString(adif_band(mhz));
+		if (band.isEmpty())
+			return false;
+	}
+	if (std::fabs(mhz - settings.radio_freq_mhz) > 1e-7 || band != settings.band) {
+		settings.radio_freq_mhz = mhz;
+		settings.band = band;
+		settings.save();
+		rebuildBandCombo();
+	} else {
+		showFrequency();
+	}
+	return true;
 }
 
 void MainWindow::updateBudget() {
@@ -580,7 +632,7 @@ void MainWindow::queueText(const QString &text, const QString &call, const QStri
 	auto parts = split_payload(std::string_view(bytes.constData(), bytes.size()));
 	for (size_t i = 0; i < parts.size(); ++i) {
 		QString label = parts.size() == 1 ? info : tr("%1 (%2/%3)").arg(info).arg(i + 1).arg(parts.size());
-		queue.append({QByteArray::fromStdString(parts[i]), call, label});
+		queue.append({QByteArray::fromStdString(parts[i]), call, label, int(i) + 1, int(parts.size())});
 	}
 	if (!is_transmitting && !gap_timer->isActive())
 		sendNext();
@@ -605,7 +657,7 @@ void MainWindow::sendNext() {
 		return;
 	}
 	Outgoing o = queue.takeFirst();
-	log(LogEntry::Kind::Sent, o.call, o.info, QString::fromUtf8(o.payload));
+	log(LogEntry::Kind::Sent, o.call, o.info, QString::fromUtf8(o.payload), o.part, o.parts);
 	// Calling CQ starts a new contact: forget the last station's call.
 	if (o.call == settings.call_sign && is_cq_call(std::string_view(o.payload.data(), o.payload.size())))
 		other_call->clear();
@@ -751,13 +803,16 @@ void MainWindow::setStatus(const QString &text, bool temporary) {
 	status->setText(text);
 }
 
-void MainWindow::log(LogEntry::Kind kind, const QString &call, const QString &info, const QString &text) {
+void MainWindow::log(LogEntry::Kind kind, const QString &call, const QString &info, const QString &text,
+		int part, int parts) {
 	LogEntry e;
 	e.time = QDateTime::currentDateTimeUtc();
 	e.kind = kind;
 	e.call = call;
 	e.info = info;
 	e.text = text;
+	e.part = part;
+	e.parts = parts;
 	entries.append(e);
 	while (entries.size() > kMaxLogEntries)
 		entries.removeFirst();
@@ -785,7 +840,7 @@ void MainWindow::logAdif(const QString &their_call, const QString &comment) {
 
 QWidget *MainWindow::createQsoBar(QWidget *parent) {
 	// One grid, two rows, so labels and fields line up in columns:
-	//   Call  [    ]  Date     [    ]  Start    [    ] [Now]  End [    ] [Now]
+	//   Call  [    ]  Date     [    ]  Start    [    ] [Now]  End [    ] [Now]  MHz [    ]
 	//   Grid  [    ]  RST sent [    ]  RST rcvd [    ]        [   Log QSO    ]
 	// Narrow enough for laptop screens.
 	auto *box = new QGroupBox(tr("QSO (UTC)"), parent);
@@ -793,7 +848,7 @@ QWidget *MainWindow::createQsoBar(QWidget *parent) {
 	grid->setHorizontalSpacing(6);
 	grid->setVerticalSpacing(4);
 	grid->setContentsMargins(8, 4, 8, 6);
-	enum { kCallLabel, kCall, kDateLabel, kDate, kStartLabel, kStart, kStartNow, kEndLabel, kEnd, kEndNow, kStretch };
+	enum { kCallLabel, kCall, kDateLabel, kDate, kStartLabel, kStart, kStartNow, kEndLabel, kEnd, kEndNow, kFreqLabel, kFreq, kStretch };
 
 	auto label = [&](const QString &text, int row, int col) {
 		auto *l = new QLabel(text, box);
@@ -883,6 +938,18 @@ QWidget *MainWindow::createQsoBar(QWidget *parent) {
 		qso_end->setText(now.time().toString("HH:mm:ss"));
 	});
 
+	label(tr("MHz"), 0, kFreqLabel);
+	qso_freq = validated("[0-9]{0,4}([.,][0-9]{0,6})?");
+	qso_freq->setObjectName("qsoFreq");
+	qso_freq->setPlaceholderText(tr("frequency"));
+	add(qso_freq, 0, kFreq, std::max(width_for("2304.1500"), width_for(tr("frequency"))),
+		tr("Frequency in MHz, e.g. 145.530 or 14.0705, logged as FREQ. Filled in by the presets above. To type "
+			"one, choose Manual Frequency there; the band follows it. It stays for the next QSO. Leave it blank to log no frequency."));
+	connect(qso_freq, &QLineEdit::editingFinished, this, [this] {
+		if (qso_freq->isModified() && !useTypedFrequency())
+			setStatus(tr("%1 MHz is not in an amateur band").arg(qso_freq->text()), true);
+	});
+
 	// Row 1: where and how well, then log it.
 	label(tr("Grid"), 1, kCallLabel);
 	qso_grid = add(validated("([A-Ra-r]{2}([0-9]{2}([A-Xa-x]{2})?)?)?"), 1, kCall, grid_width,
@@ -969,6 +1036,8 @@ void MainWindow::logQso() {
 		grid = grid.left(2).toUpper() + grid.mid(2, 2) + grid.mid(4, 2).toLower() + grid.mid(6);
 	if (!grid.isEmpty() && !valid_gridsquare(grid.toStdString()))
 		return fail(qso_grid, tr("Their grid square needs 2, 4, 6 or 8 characters, e.g. JO62qm"));
+	if (!useTypedFrequency())
+		return fail(qso_freq, tr("%1 MHz is not in an amateur band; correct it or leave it blank").arg(qso_freq->text()));
 	QDateTime on(date, start, QTimeZone::utc());
 	QDateTime off = now < on ? on : now; // a start typed in the future
 
@@ -1044,7 +1113,11 @@ void MainWindow::onEvent(const Event &ev) {
 			break;
 		case Event::Type::Received: {
 			setStatus(ev.flipped_bits == 1 ? tr("1 bit flip corrected") : tr("%1 bit flips corrected").arg(ev.flipped_bits), true);
-			QString text = QString::fromUtf8(ev.payload.data(), ev.payload.size()).trimmed();
+			QString shown = QString::fromUtf8(ev.payload.data(), ev.payload.size());
+			QString text = shown.trimmed();
+			// Leading spaces stay in the pane: ASCII art needs them.
+			while (!shown.isEmpty() && shown.back().isSpace())
+				shown.chop(1);
 			last_message = text;
 			heard();
 			// The other station's own report of its grid ("grid EN82") fills
@@ -1056,7 +1129,7 @@ void MainWindow::onEvent(const Event &ev) {
 					setStatus(tr("Their grid: %1").arg(grid), true);
 				}
 			}
-			log(LogEntry::Kind::Received, call, tr("Received"), text);
+			log(LogEntry::Kind::Received, call, tr("Received"), shown);
 			logAdif(call, tr("RX: %1").arg(text));
 			if (settings.call_alert && call != settings.call_sign &&
 					message_names_call(text.toStdString(), settings.call_sign.toStdString()))
