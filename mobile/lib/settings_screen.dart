@@ -294,7 +294,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Push to talk over USB is not available on Android yet; use the radio\'s VOX.',
+              'Push to talk over USB is not available in the phone app yet; use the radio\'s VOX.',
               style: TextStyle(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 24),

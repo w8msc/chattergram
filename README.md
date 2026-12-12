@@ -4,8 +4,9 @@
 > and tested, may have bugs, and may change without notice. It is provided
 > as is, without warranty of any kind; use it at your own risk.
 
-Available for Linux, macOS and Android. **Windows and iPhone (iOS)
-versions are planned for the future** and not available yet.
+Available for Linux, macOS and Android. An **iPhone (iOS)** version is
+being ported; collaborators can build it for their own phones (see
+INSTALL.md). A **Windows** version is planned for the future.
 
 **To install the app, see [INSTALL.md](INSTALL.md).** This page covers
 building it from source ([Build](#build)), using it ([App](#app): bands,
@@ -156,6 +157,32 @@ writer; ⋮ → Share ADIF log sends it to another app. Not in the Android app
 yet: PTT (use the radio's VOX).
 For screenshots, build with `--dart-define=CHATTERGRAM_DEMO=true` to start
 with a sample station and conversation.
+
+### iOS (in progress)
+
+The same Flutter app builds for iPhone on a Mac with Xcode, Flutter and
+CMake (`mobile/ios/`). It is not finished or tested on a real iPhone yet.
+The Xcode project's build phase runs `tools/build-ios-native.sh`, which
+builds the C++ modem and audio with CMake for the iOS SDK (in `build-ios/`)
+and links them into the app as a static library; Dart finds the functions
+with `DynamicLibrary.process()`. The app sets its audio session to play and
+record in measurement mode, so iOS leaves out the voice processing that
+would damage the signal.
+
+    xcodebuild -downloadPlatform iOS      # once: the simulator (several GB)
+    tools/build-ios.sh                    # simulator app
+    tools/build-ios.sh simulator run      # run in the booted simulator
+    tools/build-ios.sh device             # unsigned iPhone build
+    tools/build-ios.sh setup CALL         # your signing settings (once)
+    tools/build-ios.sh install            # signed build onto a USB iPhone
+
+To install on your own iPhone with your own Apple ID (a free one works),
+follow INSTALL.md, "iPhone (build it yourself)". Signing settings are
+personal and live in `mobile/ios/Flutter/Local.xcconfig` (not committed;
+`mobile/ios/Flutter/ChatterGram.xcconfig` holds the shared defaults).
+
+iOS apps can't quit themselves, so there is no Quit in the menu, and
+declining the operator notice leaves only a note on how to close the app.
 
 The Qt desktop app can also be built for Android with Qt for Android
 (`app/android` holds its manifest and icons), but the Flutter app is the one

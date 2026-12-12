@@ -12,10 +12,15 @@ instructions are for using the app; to build it yourself, start with "Get the so
 - [Android](#android)
 - [Linux](#linux)
 - [macOS](#macos)
+- [iPhone (build it yourself)](#iphone-build-it-yourself)
 - [After installing](#after-installing)
 
-**Windows and iPhone (iOS):** not available yet; versions for both are
-planned for the future.
+**iPhone (iOS):** there is no download yet. Collaborators with a Mac can
+build it and install it on their own iPhone with their own Apple ID; see
+[iPhone (build it yourself)](#iphone-build-it-yourself). It is still being
+ported and hasn't been tested on a real iPhone with a radio.
+
+**Windows:** not available yet; planned for the future.
 
 ## Android
 
@@ -149,9 +154,104 @@ to the Trash.
 For radio interfaces, macOS names serial ports `/dev/cu.usbserial-*` (or
 `/dev/cu.usbmodem*` for the AIOC); see [RADIOS.md](RADIOS.md).
 
+## iPhone (build it yourself)
+
+For collaborators on the repository. There is no iPhone download: you build
+the app on your own Mac and put it on your own iPhone, signed with your own
+Apple ID. **A free Apple ID is enough**; you don't need the paid Apple
+Developer Program. Nothing personal goes into the repository: your
+signing settings stay in `mobile/ios/Flutter/Local.xcconfig`, which git
+ignores.
+
+You need:
+
+- A Mac with **Xcode** (Mac App Store), **Flutter**
+  (https://docs.flutter.dev/get-started/install/macos) and **CMake**
+  (`brew install cmake`). Open Xcode once so it can finish installing.
+- An iPhone with **iOS 15 or newer** and a USB cable.
+- A clone of the repository (README, "Get the source first"). Until the
+  port is merged into `main`, check out the `ios` branch.
+
+### With a free Apple ID: what to expect
+
+- **The app stops opening after 7 days.** Plug the phone in and run the
+  install command again to renew it; your settings and log are kept.
+- At most 3 apps installed this way per phone.
+- Only on phones you plug into your Mac; you can't send the app to anyone.
+
+The paid program ($99 a year) makes installs last a year and allows
+TestFlight for other testers; the steps below are the same with a paid
+team.
+
+### 1. Sign in to Xcode and make a certificate (once)
+
+1. Xcode → **Settings → Accounts**, click **+**, choose **Apple ID** and
+   sign in.
+2. Select your account, click **Manage Certificates**, then **+** →
+   **Apple Development**, and close the window.
+
+### 2. Write your signing settings (once)
+
+In the repository folder, with your own call sign:
+
+    tools/build-ios.sh setup W1AW
+
+This finds your team ID in the certificate and writes
+`mobile/ios/Flutter/Local.xcconfig` with it and a bundle ID of your own,
+`org.chattergram.ChatterGram.w1aw`: with a free Apple ID, a bundle ID can
+belong to only one person, so everybody signs under their own. If you have
+more than one team, the command lists them; run it again with the one to
+use, e.g. `tools/build-ios.sh setup W1AW ABCDE12345`. To change anything
+later, edit the file or run `setup` again.
+
+### 3. Prepare the iPhone (once)
+
+1. Connect it to the Mac with the cable, unlock it and tap **Trust**.
+2. Turn on **Settings → Privacy & Security → Developer Mode** (it appears
+   after the phone has been connected to Xcode; if it is missing, open
+   Xcode → **Window → Devices and Simulators** with the phone connected).
+   The phone restarts; confirm Developer Mode after the restart.
+
+### 4. Build and install
+
+With the phone connected and unlocked:
+
+    tools/build-ios.sh install
+
+The first build takes a few minutes. Xcode registers your phone with your
+Apple ID and makes the signing profile on the way. If several phones are
+connected, give the one to use (its identifier is listed by
+`xcrun devicectl list devices`): `tools/build-ios.sh install <identifier>`.
+
+The first time, iOS won't open an app from a new developer: open
+**Settings → General → VPN & Device Management**, tap your Apple ID under
+Developer App and tap **Trust**. Then open ChatterGram and allow the
+microphone.
+
+### Updating and renewing
+
+`git pull`, then `tools/build-ios.sh install` again. Do the same every 7
+days with a free Apple ID, before the app stops opening.
+
+### If something goes wrong
+
+- **"No profiles for … were found" or "Failed to register bundle
+  identifier":** the bundle ID is taken; set another one in
+  `Local.xcconfig` (e.g. add `.2`) and install again.
+- **"Maximum number of apps for free development profiles":** delete
+  another app you installed this way, or wait for it to expire.
+- **"No iPhone found":** unlock the phone, check the cable and that you
+  tapped Trust; `xcrun devicectl list devices` should show it.
+- **Developer Mode is missing from Settings:** connect the phone and open
+  Xcode's **Devices and Simulators** window once.
+
+Without an iPhone, `tools/build-ios.sh simulator run` runs the app in the
+iOS simulator (no Apple ID needed), but the simulator can't show how a real
+iPhone's microphone treats the signal.
+
 ## After installing
 
-1. **Allow the microphone** when asked (Android and macOS). The app listens to the radio
+1. **Allow the microphone** when asked (Android, iPhone and macOS). The app listens to the radio
    through it.
 2. **Read the operator notice.** You are responsible for following your
    license's rules; you can reread it later from the Help menu.

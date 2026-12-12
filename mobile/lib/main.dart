@@ -1,5 +1,6 @@
-// ChatterGram for Android: text messages over audio, Rattlegram compatible.
+// ChatterGram for Android and iOS: text messages over audio, Rattlegram compatible.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -68,6 +69,7 @@ class _Startup extends StatefulWidget {
 class _StartupState extends State<_Startup> with WidgetsBindingObserver {
   PermissionStatus? _mic;
   bool _started = false;
+  bool _declined = false; // iOS only: apps there can't quit themselves
   late final OperatorNotice _notice = widget.state.engine.operatorNotice;
   late bool _noticeAccepted =
       widget.state.settings.noticeAccepted >= _notice.version;
@@ -119,12 +121,16 @@ class _StartupState extends State<_Startup> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_declined) return const _DeclinedScreen();
     if (!_noticeAccepted) {
       // Declining quits; nothing is saved, so it is asked again next time.
+      // iOS apps may not quit themselves: everything stays locked instead.
       return NoticeScreen(
         notice: _notice,
         onAccept: _acceptNotice,
-        onDecline: SystemNavigator.pop,
+        onDecline: defaultTargetPlatform == TargetPlatform.iOS
+            ? () => setState(() => _declined = true)
+            : SystemNavigator.pop,
       );
     }
     final mic = _mic;
@@ -209,6 +215,31 @@ class ClearOfSystemBars extends StatelessWidget {
             ),
           ),
           child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// iOS, after the operator notice was declined: nothing but how to close.
+class _DeclinedScreen extends StatelessWidget {
+  const _DeclinedScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'ChatterGram can only be used after accepting the operator '
+              'notice.\n\nTo close it, swipe up from the bottom of the screen '
+              'and pause, then swipe ChatterGram away. The notice is shown '
+              'again the next time it starts.',
+              textAlign: TextAlign.center,
+            ),
+          ),
         ),
       ),
     );
