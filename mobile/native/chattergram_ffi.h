@@ -132,6 +132,10 @@ CG_EXPORT int32_t cg_valid_grid(const char *grid);
 // returns its length, 0 if there is none.
 CG_EXPORT int32_t cg_grid_in_message(const char *text, char *out, int32_t size);
 
+// 1 if the UTF-8 text is a general call starting with the word CQ; see
+// is_cq_call() in core/adif.hh.
+CG_EXPORT int32_t cg_is_cq_call(const char *text);
+
 #ifdef __cplusplus
 }
 #endif

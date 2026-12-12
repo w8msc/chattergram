@@ -74,6 +74,11 @@ int main() {
 			 "my grid is EN82", "subgrid EN82", "grid EN82qm42", ""})
 		CHECK(grid_in_message(text).empty(), "'%s' -> '%s'", text, grid_in_message(text).c_str());
 
+	for (const char *t : {"CQ CQ CQ de W8MSC W8MSC pse k", "cq dx", "  CQ", "CQ,CQ de N0CALL"})
+		CHECK(is_cq_call(t), "not a CQ: '%s'", t);
+	for (const char *t : {"W8MSC de N8SL CQ?", "CQD", "QCQ", "CQ_X", "CQ\xc3\xa9", "C", "", "N8SL de W8MSC: thanks, 73!"})
+		CHECK(!is_cq_call(t), "taken as a CQ: '%s'", t);
+
 	AdifRecord r;
 	r.call = "DL1ABC";
 	r.station_callsign = "N0CALL";
