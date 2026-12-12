@@ -175,7 +175,34 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	keep_awake->setToolTip(tr("Sleep stops all audio, so messages would be missed, and USB radio "
 		"interfaces don't always recover from it. The screen saver and display sleep still work."));
 	rx_form->addRow(QString(), keep_awake);
+
+	auto *alert = new QGroupBox(tr("Call Sign Alert"), this);
+	auto *alert_form = new QFormLayout(alert);
+	call_alert = new QCheckBox(tr("Ding when my call sign is received"), alert);
+	call_alert->setChecked(s.call_alert);
+	call_alert->setToolTip(tr("Plays a short chime when a received message names your call sign, "
+			"including forms such as W8MSC/P or VE3/W8MSC."));
+	alert_form->addRow(QString(), call_alert);
+	alert_device = device_combo(outputs, s.alert_device, alert);
+	alert_form->addRow(tr("Ding output:"), alert_device);
+	alert_note = new QLabel(alert);
+	alert_note->setWordWrap(true);
+	alert_form->addRow(QString(), alert_note);
+	auto update_alert = [this] {
+		alert_device->setEnabled(call_alert->isChecked());
+		bool radio = alert_device->currentData().toString() == out_device->currentData().toString();
+		alert_note->setText(call_alert->isChecked() && radio
+				? tr("This is also the transmit output, which feeds the radio, so the ding "
+						"will not play. Choose your speakers or headphones.")
+				: QString());
+		alert_note->setVisible(!alert_note->text().isEmpty());
+	};
+	connect(call_alert, &QCheckBox::toggled, this, update_alert);
+	connect(alert_device, &QComboBox::currentIndexChanged, this, update_alert);
+	connect(out_device, &QComboBox::currentIndexChanged, this, update_alert);
+	update_alert();
 	audio_page->addWidget(rx);
+	audio_page->addWidget(alert);
 
 	{
 		auto *box = new QGroupBox(tr("Push to Talk"), this);
@@ -417,6 +444,8 @@ Settings SettingsDialog::settings() const {
 	s.noise_symbols = noise->currentData().toInt();
 	s.fancy_header = fancy->isChecked();
 	s.keep_awake = keep_awake->isChecked();
+	s.call_alert = call_alert->isChecked();
+	s.alert_device = alert_device->currentData().toString();
 	s.input.device = in_device->currentData().toString();
 	s.input.rate = in_rate->currentData().toInt();
 	s.input.channel = static_cast<Channel>(in_channel->currentData().toInt());

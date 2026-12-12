@@ -36,6 +36,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late Appearance _appearance = widget.state.settings.appearance;
   late String _input = widget.state.settings.inputDevice;
   late String _output = widget.state.settings.outputDevice;
+  late bool _callAlert = widget.state.settings.callAlert;
   List<AudioDeviceInfo> _devices = const [];
   StreamSubscription<void>? _deviceChanges;
 
@@ -102,7 +103,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ..fancyHeader = _fancy
       ..appearance = _appearance
       ..inputDevice = _input
-      ..outputDevice = _output;
+      ..outputDevice = _output
+      ..callAlert = _callAlert;
     await widget.state.saveSettings();
     if (!mounted) return;
     Navigator.pop(context);
@@ -242,6 +244,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 items: _deviceItems(false, _output),
                 onChanged: (v) => setState(() => _output = v ?? _output),
               ),
+            ),
+            SwitchListTile(
+              key: const ValueKey('callAlert'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Ding when my call sign is received'),
+              subtitle: Text(
+                _output == 'builtin:'
+                    ? 'Not while the phone speaker is the output to the radio'
+                    : 'Plays on the phone speaker, not to the radio',
+              ),
+              value: _callAlert,
+              onChanged: (v) => setState(() => _callAlert = v),
             ),
             const SizedBox(height: 24),
             Text('Transmitter', style: Theme.of(context).textTheme.titleMedium),

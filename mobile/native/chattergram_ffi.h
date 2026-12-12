@@ -132,6 +132,17 @@ CG_EXPORT int32_t cg_valid_grid(const char *grid);
 // returns its length, 0 if there is none.
 CG_EXPORT int32_t cg_grid_in_message(const char *text, char *out, int32_t size);
 
+// 1 if the UTF-8 text names call_sign as a whole word, also as W8MSC/P or
+// VE3/W8MSC; see message_names_call() in core/call_alert.hh.
+CG_EXPORT int32_t cg_names_call(const char *text, const char *call_sign);
+
+// Plays the call-sign ding (core/call_alert) on `device`, named as for
+// cg_start_devices(), on its own audio stream beside the modem's. Returns
+// 0, or -1 if the device could not be opened. cg_call_alert_stop() closes
+// the stream once the ding (0.6 s) has played.
+CG_EXPORT int32_t cg_call_alert(const char *device);
+CG_EXPORT void cg_call_alert_stop(void);
+
 #ifdef __cplusplus
 }
 #endif

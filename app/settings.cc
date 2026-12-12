@@ -134,6 +134,8 @@ Settings Settings::load() {
 	r.noise_symbols = s.value("noiseSymbols", r.noise_symbols).toInt();
 	r.fancy_header = s.value("fancyHeader", r.fancy_header).toBool();
 	r.keep_awake = s.value("keepAwake", r.keep_awake).toBool();
+	r.call_alert = s.value("callAlert", r.call_alert).toBool();
+	r.alert_device = s.value("callAlertDevice").toString();
 	s.beginGroup("ptt");
 	PttMethod method = PttMethod::None;
 	if (parse_ptt_method(s.value("method", "none").toString().toStdString(), method))
@@ -176,6 +178,8 @@ void Settings::save() const {
 	s.setValue("noiseSymbols", noise_symbols);
 	s.setValue("fancyHeader", fancy_header);
 	s.setValue("keepAwake", keep_awake);
+	s.setValue("callAlert", call_alert);
+	s.setValue("callAlertDevice", alert_device);
 	s.beginGroup("ptt");
 	s.setValue("method", ptt_method_name(ptt.method));
 	s.setValue("port", ptt.port);

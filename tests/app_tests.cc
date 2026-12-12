@@ -193,6 +193,14 @@ void test_qso_time_entry() {
 	CHECK(normalize_qso_time("14:30:05") == "14:30:05", "time kept");
 	CHECK(normalize_qso_time("143") == "143" && normalize_qso_time("").isEmpty(), "partial time changed");
 
+	Settings alert;
+	CHECK(alert.call_alert, "call-sign ding off by default");
+	CHECK(alert.alert_goes_to_radio(), "both on the system default: the ding would reach the radio");
+	alert.output.device = "USB Audio CODEC";
+	CHECK(!alert.alert_goes_to_radio(), "radio on USB, ding on the default output");
+	alert.alert_device = "USB Audio CODEC";
+	CHECK(alert.alert_goes_to_radio(), "ding on the radio's device");
+
 	for (const char *t : {"CQ CQ CQ de W8MSC W8MSC pse k", "cq dx", "  CQ", "CQ,CQ de N0CALL"})
 		CHECK(is_cq_call(t), "not a CQ: '%s'", t);
 	for (const char *t : {"W8MSC de N8SL CQ?", "CQD", "QCQ", "", "N8SL de W8MSC: thanks, 73!"})

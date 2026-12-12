@@ -112,5 +112,8 @@ void main() {
     );
     expect(engine.gridInMessage('GRID SQUARE fn31PR, 73'), 'FN31pr');
     expect(engine.gridInMessage('gridlock EN82'), '');
+    expect(engine.namesCall('W8MSC/P de N8SL', 'W8MSC'), isTrue);
+    expect(engine.namesCall('VE3/w8msc 73', 'W8MSC'), isTrue);
+    expect(engine.namesCall('KW8MSC de N8SL', 'W8MSC'), isFalse);
   }, skip: missing ? 'build $path first' : false);
 }

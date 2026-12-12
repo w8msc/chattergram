@@ -9,6 +9,9 @@ Main window: receive pane, transmit pane, macro buttons and waterfall
 #include <QMainWindow>
 #include <QThread>
 
+#include <memory>
+
+#include "audio_engine.hh"
 #include "keep_awake.hh"
 #include "macros.hh"
 #include "modem_worker.hh"
@@ -124,6 +127,9 @@ private:
 
 	void setStatus(const QString &text, bool temporary = false);
 
+	// The call-sign ding, on settings.alert_device (never the radio).
+	void playCallAlert();
+
 	void log(LogEntry::Kind kind, const QString &call, const QString &info, const QString &text = QString());
 
 	// Appends one ADIF record; their_call is the other station.
@@ -191,6 +197,9 @@ private:
 	QList<Outgoing> queue;
 	bool is_transmitting = false;
 	KeepAwake keep_awake;
+	std::unique_ptr<AudioEngine> alert_audio;  // opened on the first ding
+	QTimer *alert_timer = nullptr;
+	bool alert_skip_noted = false;
 	QString missing_input;  // selected input device not connected, empty = fine
 };
 

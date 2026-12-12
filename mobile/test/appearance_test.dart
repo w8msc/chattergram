@@ -69,7 +69,7 @@ void main() {
 
   testWidgets('chosen in Settings, applied only by Save', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    tester.view.physicalSize = const Size(1080, 4800); // all rows built
+    tester.view.physicalSize = const Size(1080, 6000); // all rows built
     addTearDown(tester.view.reset);
     final state = AppState(Settings(), _NoEngine());
     await tester.pumpWidget(MaterialApp(home: SettingsScreen(state: state)));

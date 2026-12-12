@@ -194,7 +194,20 @@ class _Lib {
           .lookupFunction<
             Int32 Function(Pointer<Utf8>, Pointer<Uint8>, Int32),
             int Function(Pointer<Utf8>, Pointer<Uint8>, int)
-          >('cg_grid_in_message');
+          >('cg_grid_in_message'),
+      namesCall = l
+          .lookupFunction<
+            Int32 Function(Pointer<Utf8>, Pointer<Utf8>),
+            int Function(Pointer<Utf8>, Pointer<Utf8>)
+          >('cg_names_call'),
+      callAlert = l
+          .lookupFunction<
+            Int32 Function(Pointer<Utf8>),
+            int Function(Pointer<Utf8>)
+          >('cg_call_alert'),
+      callAlertStop = l.lookupFunction<Void Function(), void Function()>(
+        'cg_call_alert_stop',
+      );
 
   final int Function(int, Pointer<Utf8>, Pointer<Utf8>) start;
   final void Function() stop;
@@ -226,6 +239,9 @@ class _Lib {
   final int Function(Pointer<Uint8>, int) adifBands;
   final int Function(double, Pointer<Uint8>, int) adifBand;
   final int Function(Pointer<Utf8>, Pointer<Uint8>, int) gridInMessage;
+  final int Function(Pointer<Utf8>, Pointer<Utf8>) namesCall;
+  final int Function(Pointer<Utf8>) callAlert;
+  final void Function() callAlertStop;
   final int Function(int, Pointer<_CgPreset>, int) bandPresets;
   final int Function(int, Pointer<Uint8>, int) operatorNotice;
   final int Function() operatorNoticeVersion;
@@ -444,6 +460,32 @@ class ModemEngine {
       calloc.free(out);
     }
   }
+
+  /// True if a received message names [callSign] (also W8MSC/P,
+  /// VE3/W8MSC), from core/call_alert (the same rule as the desktop).
+  bool namesCall(String text, String callSign) {
+    final t = text.toNativeUtf8();
+    final c = callSign.toNativeUtf8();
+    try {
+      return _lib.namesCall(t, c) != 0;
+    } finally {
+      calloc.free(t);
+      calloc.free(c);
+    }
+  }
+
+  /// Plays the call-sign ding on [device] (`aaudio:<id>`); false if it
+  /// could not be opened. Call [stopCallAlert] once it has played.
+  bool playCallAlert(String device) {
+    final d = device.toNativeUtf8();
+    try {
+      return _lib.callAlert(d) == 0;
+    } finally {
+      calloc.free(d);
+    }
+  }
+
+  void stopCallAlert() => _lib.callAlertStop();
 
   /// The operator's responsibility notice (core/operator_notice).
   late final OperatorNotice operatorNotice = () {
