@@ -17,8 +17,9 @@ instructions are for using the app; to build it yourself, start with "Get the so
 
 **iPhone (iOS):** there is no download yet. Collaborators with a Mac can
 build it and install it on their own iPhone with their own Apple ID; see
-[iPhone (build it yourself)](#iphone-build-it-yourself). It is still being
-ported and hasn't been tested on a real iPhone with a radio.
+[iPhone (build it yourself)](#iphone-build-it-yourself). So far it
+has only run in the iOS simulator, not on a real iPhone, so reports are
+welcome.
 
 **Windows:** not available yet; planned for the future.
 
@@ -165,12 +166,13 @@ ignores.
 
 You need:
 
-- A Mac with **Xcode** (Mac App Store), **Flutter**
-  (https://docs.flutter.dev/get-started/install/macos) and **CMake**
-  (`brew install cmake`). Open Xcode once so it can finish installing.
-- An iPhone with **iOS 15 or newer** and a USB cable.
-- A clone of the repository (README, "Get the source first"). Until the
-  port is merged into `main`, check out the `ios` branch.
+- A **Mac**. This can't be done on Windows or Linux.
+- An iPhone with **iOS 15 or newer** and a USB cable that carries data.
+- An Apple ID; a free one is enough.
+- A GitHub account with access to the repository, which is private: accept
+  the invitation GitHub emailed you, or ask the owner for one.
+- About an hour the first time, mostly downloads, and plenty of free disk
+  space (Xcode and its iOS files take tens of GB).
 
 ### With a free Apple ID: what to expect
 
@@ -183,16 +185,53 @@ The paid program ($99 a year) makes installs last a year and allows
 TestFlight for other testers; the steps below are the same with a paid
 team.
 
-### 1. Sign in to Xcode and make a certificate (once)
+### 1. Install the tools (once)
+
+1. Install **Xcode** from the Mac App Store and open it once. Accept the
+   license and let it finish installing; if it offers platforms to download,
+   include **iOS**.
+2. Install **Homebrew** (https://brew.sh), then in Terminal:
+
+       brew install cmake gh
+       brew install --cask flutter
+
+   If you already have Flutter, it must be **3.50 or newer**: check with
+   `flutter --version`, update with `flutter upgrade`.
+3. Point the command line tools at Xcode and get its iOS files:
+
+       sudo xcode-select -s /Applications/Xcode.app
+       sudo xcodebuild -license accept
+       xcodebuild -runFirstLaunch
+       xcodebuild -downloadPlatform iOS
+
+4. Run `flutter doctor`. The **Flutter** and **Xcode** lines should have a
+   check mark. Ignore anything about Android or Chrome. If it says CocoaPods
+   is missing, you can ignore that too; this app doesn't use it.
+
+### 2. Get the source (once)
+
+The repository is private, so sign in to GitHub first (`gh auth login`:
+choose GitHub.com, HTTPS and the web browser):
+
+    gh auth login
+    gh repo clone w8msc/chattergram
+    cd chattergram
+
+Use the `main` branch, which is what you get. The older `ios` branch has been
+merged and is out of date; if you still have it checked out, run
+`git switch main` and `git pull`. Don't use GitHub's "Download ZIP": the
+version number comes from git. Run all the commands below in this folder.
+
+### 3. Sign in to Xcode and make a certificate (once)
 
 1. Xcode → **Settings → Accounts**, click **+**, choose **Apple ID** and
    sign in.
 2. Select your account, click **Manage Certificates**, then **+** →
    **Apple Development**, and close the window.
 
-### 2. Write your signing settings (once)
+### 4. Write your signing settings (once)
 
-In the repository folder, with your own call sign:
+In the `chattergram` folder, with your own call sign instead of W1AW:
 
     tools/build-ios.sh setup W1AW
 
@@ -204,7 +243,7 @@ more than one team, the command lists them; run it again with the one to
 use, e.g. `tools/build-ios.sh setup W1AW ABCDE12345`. To change anything
 later, edit the file or run `setup` again.
 
-### 3. Prepare the iPhone (once)
+### 5. Prepare the iPhone (once)
 
 1. Connect it to the Mac with the cable, unlock it and tap **Trust**.
 2. Turn on **Settings → Privacy & Security → Developer Mode** (it appears
@@ -212,26 +251,51 @@ later, edit the file or run `setup` again.
    Xcode → **Window → Devices and Simulators** with the phone connected).
    The phone restarts; confirm Developer Mode after the restart.
 
-### 4. Build and install
+### 6. Build and install
 
-With the phone connected and unlocked:
+With the phone connected and unlocked, and the Mac online:
 
     tools/build-ios.sh install
 
-The first build takes a few minutes. Xcode registers your phone with your
-Apple ID and makes the signing profile on the way. If several phones are
-connected, give the one to use (its identifier is listed by
-`xcrun devicectl list devices`): `tools/build-ios.sh install <identifier>`.
+The first build takes a few minutes. If macOS asks whether `codesign` may use
+a key in your keychain, enter your Mac password and choose **Always Allow**.
+Xcode registers your phone with your Apple ID and makes the signing profile on
+the way. If several phones are connected, give the one to use (its identifier
+is listed by `xcrun devicectl list devices`):
+`tools/build-ios.sh install <identifier>`.
 
 The first time, iOS won't open an app from a new developer: open
 **Settings → General → VPN & Device Management**, tap your Apple ID under
-Developer App and tap **Trust**. Then open ChatterGram and allow the
-microphone.
+Developer App and tap **Trust** (the phone must be online for this). Then
+open ChatterGram, accept the operator notice, allow the microphone and set
+your call sign.
+
+### 7. Try it and tell us how it went
+
+Nobody has run ChatterGram on a real iPhone yet, so your results matter. Test
+with another phone or a computer running ChatterGram, a foot or so apart in a
+quiet room: send a few messages each way, some short and some close to 170
+bytes (long ones have the least error protection, so they fail first). If you
+see "Decoding failed", try another volume; too loud fails as well as too
+quiet.
+
+Open an [issue](https://github.com/w8msc/chattergram/issues) with:
+
+- the iPhone model, the iOS version, and the ChatterGram version (⋮ → About)
+- whether it installed and opened, and any error message
+- whether the iPhone receives, and whether the other device receives it
+- how often "Decoding failed" shows, and the volume and distance used
 
 ### Updating and renewing
 
-`git pull`, then `tools/build-ios.sh install` again. Do the same every 7
-days with a free Apple ID, before the app stops opening.
+With the phone connected and unlocked:
+
+    git pull
+    tools/build-ios.sh install
+
+With a free Apple ID, do this every 7 days. If the app has already stopped
+opening, the same commands bring it back. Don't delete the app first: that
+erases its settings and log.
 
 ### If something goes wrong
 
@@ -240,6 +304,15 @@ days with a free Apple ID, before the app stops opening.
   `Local.xcconfig` (e.g. add `.2`) and install again.
 - **"Maximum number of apps for free development profiles":** delete
   another app you installed this way, or wait for it to expire.
+- **"No Apple Development certificate found":** do step 3 again, then
+  `setup`.
+- **"No signing team set up":** run the `setup` command in step 4 first.
+- **"Several teams found":** run `setup` again with the team ID to use, as
+  in step 4.
+- **"iOS … is not installed", or no matching destination:** the iOS files are
+  missing or older than the phone's iOS. Update Xcode, then run
+  `xcodebuild -downloadPlatform iOS`.
+- **`cmake: command not found`:** `brew install cmake`, then install again.
 - **"No iPhone found":** unlock the phone, check the cable and that you
   tapped Trust; `xcrun devicectl list devices` should show it.
 - **Developer Mode is missing from Settings:** connect the phone and open
