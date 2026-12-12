@@ -189,6 +189,21 @@ bool adif_band_known(std::string_view band) {
 	return false;
 }
 
+bool is_cq_call(std::string_view text) {
+	size_t i = 0;
+	while (i < text.size() && std::isspace(static_cast<unsigned char>(text[i])))
+		++i;
+	if (text.size() - i < 2 || std::toupper(static_cast<unsigned char>(text[i])) != 'C' ||
+			std::toupper(static_cast<unsigned char>(text[i + 1])) != 'Q')
+		return false;
+	if (i + 2 == text.size())
+		return true;
+	// The word must end at "CQ": a letter, digit, underscore or any non-ASCII
+	// (UTF-8) character right after it makes another word ("CQD").
+	unsigned char next = static_cast<unsigned char>(text[i + 2]);
+	return next < 0x80 && !std::isalnum(next) && next != '_';
+}
+
 std::string grid_in_message(std::string_view text) {
 	auto alnum = [](char c) {
 		return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');

@@ -115,5 +115,8 @@ void main() {
     expect(engine.namesCall('W8MSC/P de N8SL', 'W8MSC'), isTrue);
     expect(engine.namesCall('VE3/w8msc 73', 'W8MSC'), isTrue);
     expect(engine.namesCall('KW8MSC de N8SL', 'W8MSC'), isFalse);
+    expect(engine.isCqCall('cq dx de W8MSC'), isTrue);
+    expect(engine.isCqCall('W8MSC de N8SL CQ?'), isFalse);
+    expect(engine.isCqCall('CQD'), isFalse);
   }, skip: missing ? 'build $path first' : false);
 }

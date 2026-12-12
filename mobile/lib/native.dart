@@ -207,7 +207,12 @@ class _Lib {
           >('cg_call_alert'),
       callAlertStop = l.lookupFunction<Void Function(), void Function()>(
         'cg_call_alert_stop',
-      );
+      ),
+      isCqCall = l
+          .lookupFunction<
+            Int32 Function(Pointer<Utf8>),
+            int Function(Pointer<Utf8>)
+          >('cg_is_cq_call');
 
   final int Function(int, Pointer<Utf8>, Pointer<Utf8>) start;
   final void Function() stop;
@@ -242,6 +247,7 @@ class _Lib {
   final int Function(Pointer<Utf8>, Pointer<Utf8>) namesCall;
   final int Function(Pointer<Utf8>) callAlert;
   final void Function() callAlertStop;
+  final int Function(Pointer<Utf8>) isCqCall;
   final int Function(int, Pointer<_CgPreset>, int) bandPresets;
   final int Function(int, Pointer<Uint8>, int) operatorNotice;
   final int Function() operatorNoticeVersion;
@@ -486,6 +492,17 @@ class ModemEngine {
   }
 
   void stopCallAlert() => _lib.callAlertStop();
+
+  /// True for a general call starting with the word CQ ("CQ CQ CQ de ...",
+  /// "cq dx"), from core/adif (the same rule as the desktop).
+  bool isCqCall(String text) {
+    final t = text.toNativeUtf8();
+    try {
+      return _lib.isCqCall(t) != 0;
+    } finally {
+      calloc.free(t);
+    }
+  }
 
   /// The operator's responsibility notice (core/operator_notice).
   late final OperatorNotice operatorNotice = () {

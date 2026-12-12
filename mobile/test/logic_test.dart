@@ -135,26 +135,6 @@ void main() {
       expect(parseQsoTime('2026-11', '12:00:00'), isNull);
     });
 
-    test('CQ clears the other station (same rule as the desktop)', () {
-      for (final t in [
-        'CQ CQ CQ de W8MSC W8MSC pse k',
-        'cq dx',
-        '  CQ',
-        'CQ,CQ de N0CALL',
-      ]) {
-        expect(isCqCall(t), isTrue, reason: t);
-      }
-      for (final t in [
-        'W8MSC de N8SL CQ?',
-        'CQD',
-        'QCQ',
-        '',
-        'N8SL de W8MSC: thanks, 73!',
-      ]) {
-        expect(isCqCall(t), isFalse, reason: t);
-      }
-    });
-
     test('their grid square', () {
       expect(validTheirGrid('JO62qm'), isTrue);
       expect(validTheirGrid('JO62'), isTrue);

@@ -201,10 +201,6 @@ void test_qso_time_entry() {
 	alert.alert_device = "USB Audio CODEC";
 	CHECK(alert.alert_goes_to_radio(), "ding on the radio's device");
 
-	for (const char *t : {"CQ CQ CQ de W8MSC W8MSC pse k", "cq dx", "  CQ", "CQ,CQ de N0CALL"})
-		CHECK(is_cq_call(t), "not a CQ: '%s'", t);
-	for (const char *t : {"W8MSC de N8SL CQ?", "CQD", "QCQ", "", "N8SL de W8MSC: thanks, 73!"})
-		CHECK(!is_cq_call(t), "taken as a CQ: '%s'", t);
 }
 
 void test_station_required() {

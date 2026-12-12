@@ -143,6 +143,10 @@ CG_EXPORT int32_t cg_names_call(const char *text, const char *call_sign);
 CG_EXPORT int32_t cg_call_alert(const char *device);
 CG_EXPORT void cg_call_alert_stop(void);
 
+// 1 if the UTF-8 text is a general call starting with the word CQ; see
+// is_cq_call() in core/adif.hh.
+CG_EXPORT int32_t cg_is_cq_call(const char *text);
+
 #ifdef __cplusplus
 }
 #endif

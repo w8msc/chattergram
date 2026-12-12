@@ -438,6 +438,10 @@ void cg_call_alert_stop(void) {
 		alert_audio->stop_playback();
 }
 
+int32_t cg_is_cq_call(const char *text) {
+	return text && is_cq_call(text) ? 1 : 0;
+}
+
 int32_t cg_grid_in_message(const char *text, char *out, int32_t size) {
 	std::string g = text ? grid_in_message(text) : std::string();
 	if (out && size > 0)

@@ -88,11 +88,6 @@ QString normalize_qso_time(const QString &text) {
 	return digits.left(2) + ':' + digits.mid(2, 2) + ':' + digits.mid(4, 2);
 }
 
-bool is_cq_call(const QString &text) {
-	static const QRegularExpression cq("^\\s*CQ(\\W|$)", QRegularExpression::CaseInsensitiveOption);
-	return cq.match(text).hasMatch();
-}
-
 MainWindow::MainWindow(QWidget *parent)
 	: QMainWindow(parent), settings(Settings::load()), macros(load_macros()) {
 	forget_saved_log();
@@ -612,7 +607,7 @@ void MainWindow::sendNext() {
 	Outgoing o = queue.takeFirst();
 	log(LogEntry::Kind::Sent, o.call, o.info, QString::fromUtf8(o.payload));
 	// Calling CQ starts a new contact: forget the last station's call.
-	if (o.call == settings.call_sign && is_cq_call(QString::fromUtf8(o.payload)))
+	if (o.call == settings.call_sign && is_cq_call(std::string_view(o.payload.data(), o.payload.size())))
 		other_call->clear();
 	// Log our own messages (not pings) against the other station.
 	QString their = other_call->text().trimmed();
