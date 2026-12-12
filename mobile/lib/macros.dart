@@ -131,10 +131,3 @@ List<Macro> defaultMacros() => [
   const Macro('QRZ?', 'QRZ? de <MYCALL> k<TX>'),
   for (var i = 6; i < macroCount; ++i) const Macro(),
 ];
-
-/// True for a general call, text starting with the word CQ ("CQ CQ CQ de
-/// ...", "cq dx"): sending one starts a new contact, so the other station's
-/// call is cleared. Same rule as is_cq_call() in the desktop app.
-bool isCqCall(String text) => _cq.hasMatch(text);
-
-final _cq = RegExp(r'^\s*CQ(\W|$)', caseSensitive: false);

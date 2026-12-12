@@ -33,11 +33,6 @@ namespace chattergram {
 QString normalize_qso_date(const QString &text);
 QString normalize_qso_time(const QString &text);
 
-// True for a general call, text starting with the word CQ ("CQ CQ CQ de
-// ...", "cq dx"): sending one starts a new contact, so the other station's
-// call is cleared. Same rule as isCqCall() in the Android app.
-bool is_cq_call(const QString &text);
-
 class RxView;
 class SpectrumView;
 

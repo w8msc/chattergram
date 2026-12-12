@@ -57,6 +57,11 @@ bool valid_gridsquare(std::string_view grid);
 // usual form (JO62qm); empty if the message has none.
 std::string grid_in_message(std::string_view text);
 
+// True for a general call, text starting with the word CQ ("CQ CQ CQ de
+// ...", "cq dx"): sending one starts a new contact, so the other station's
+// call is cleared. Used by the desktop and Android apps alike.
+bool is_cq_call(std::string_view text);
+
 std::string adif_header(std::string_view program_version, std::time_t now);
 
 std::string adif_record(const AdifRecord &record);

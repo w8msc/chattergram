@@ -336,7 +336,7 @@ class AppState extends ChangeNotifier {
     );
     // Calling CQ starts a new contact: forget the last station's call.
     if (o.call == settings.callSign &&
-        isCqCall(utf8.decode(o.payload, allowMalformed: true))) {
+        engine.isCqCall(utf8.decode(o.payload, allowMalformed: true))) {
       otherCall = '';
     }
     // Our own messages to the other station move the QSO end time.
