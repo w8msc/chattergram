@@ -71,6 +71,16 @@ struct Settings {
 	bool fancy_header = false;
 	// Hold off idle system sleep while the app is open (keep_awake.hh).
 	bool keep_awake = true;
+	// Ding when a received message names our call sign (core/call_alert).
+	// It plays on alert_device, never on the radio's output.
+	bool call_alert = true;
+	QString alert_device;       // empty = system default
+
+	// True if the ding would go to the device that feeds the radio, so it
+	// must not play: the same named device, or both the system default.
+	bool alert_goes_to_radio() const {
+		return alert_device == output.device;
+	}
 
 	PttSettings ptt;
 

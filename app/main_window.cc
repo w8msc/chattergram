@@ -42,6 +42,7 @@ Main window: receive pane, transmit pane, macro buttons and waterfall
 
 #include "adif.hh"
 #include "band_plans.hh"
+#include "call_alert.hh"
 
 #include "appearance.hh"
 #include "macro_dialog.hh"
@@ -721,6 +722,7 @@ void MainWindow::applySettings(const Settings &next) {
 	bool awake_changed = next.keep_awake != settings.keep_awake;
 	QString band = settings.band;
 	settings = next;
+	alert_skip_noted = false;
 	// The band lives in the main window, not the dialog.
 	settings.band = band;
 	settings.sanitize();
@@ -1056,9 +1058,45 @@ void MainWindow::onEvent(const Event &ev) {
 			}
 			log(LogEntry::Kind::Received, call, tr("Received"), text);
 			logAdif(call, tr("RX: %1").arg(text));
+			if (settings.call_alert && call != settings.call_sign &&
+					message_names_call(text.toStdString(), settings.call_sign.toStdString()))
+				playCallAlert();
 			break;
 		}
 	}
+}
+
+void MainWindow::playCallAlert() {
+	if (settings.alert_goes_to_radio()) {
+		// The ding must never reach the radio: it would go out on the air.
+		if (!alert_skip_noted)
+			log(LogEntry::Kind::Info, QString(), tr("Your call sign was received. The ding did not play because its output "
+					"is the radio's; choose another in Settings > Audio."));
+		alert_skip_noted = true;
+		return;
+	}
+	std::string error, note;
+	if (!alert_audio) {
+		alert_audio = std::make_unique<AudioEngine>();
+		if (!alert_audio->init(error)) {
+			alert_audio.reset();
+			setStatus(tr("Ding failed: %1").arg(QString::fromStdString(error)));
+			return;
+		}
+		alert_timer = new QTimer(this);
+		alert_timer->setSingleShot(true);
+		connect(alert_timer, &QTimer::timeout, this, [this] {
+			if (alert_audio)
+				alert_audio->stop_playback();
+		});
+	}
+	const int rate = 48000;
+	if (!alert_audio->play(call_alert_sound(rate, 1), settings.alert_device.toStdString(), rate, 1, error, note)) {
+		setStatus(tr("Ding failed: %1").arg(QString::fromStdString(error)));
+		return;
+	}
+	// Close the device once the chime (0.6 s) has played.
+	alert_timer->start(1500);
 }
 
 void MainWindow::openSettings() {

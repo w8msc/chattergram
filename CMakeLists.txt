@@ -83,6 +83,8 @@ option(CHATTERGRAM_BUILD_APP "Build the Qt desktop app" ON)
 add_library(chattergram_core STATIC
 	core/adif.cc
 	core/adif.hh
+	core/call_alert.cc
+	core/call_alert.hh
 	core/band_plans.cc
 	core/band_plans.hh
 	core/modem.cc
@@ -164,6 +166,10 @@ if(CHATTERGRAM_BUILD_TESTS)
 	add_executable(band_plan_tests tests/band_plan_tests.cc)
 	target_link_libraries(band_plan_tests PRIVATE chattergram_core)
 	add_test(NAME band_plan_tests COMMAND band_plan_tests)
+	add_executable(call_alert_tests tests/call_alert_tests.cc)
+	target_link_libraries(call_alert_tests PRIVATE chattergram_core)
+	add_test(NAME call_alert_tests COMMAND call_alert_tests)
+
 	add_executable(operator_notice_tests tests/operator_notice_tests.cc)
 	target_link_libraries(operator_notice_tests PRIVATE chattergram_core)
 	add_test(NAME operator_notice_tests COMMAND operator_notice_tests)

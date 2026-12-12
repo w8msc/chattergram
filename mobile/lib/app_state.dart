@@ -247,6 +247,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> saveSettings() async {
+    _alertSkipNoted = false;
     await settings.save();
     if (engineStarted &&
         (settings.inputDevice, settings.outputDevice) != _startedDevices) {
@@ -483,11 +484,46 @@ class AppState extends ChangeNotifier {
           }
         }
         _log(MessageKind.received, e.callSign, 'Received', text);
+        if (settings.callAlert &&
+            e.callSign != settings.callSign &&
+            engine.namesCall(text, settings.callSign)) {
+          _playCallAlert();
+        }
     }
+  }
+
+  bool _alertSkipNoted = false;
+  Timer? _alertTimer;
+
+  /// The call-sign ding, on the phone's built-in speaker. Never on the
+  /// output to the radio: it would go out on the air.
+  Future<void> _playCallAlert() async {
+    if (settings.outputDevice == 'builtin:') {
+      if (!_alertSkipNoted) {
+        _log(
+          MessageKind.info,
+          '',
+          'Your call sign was received. The ding did not play because the '
+              'phone speaker is the output to the radio.',
+        );
+      }
+      _alertSkipNoted = true;
+      return;
+    }
+    final devices = await audioDevices.list();
+    final speaker = devices.where((d) => !d.input && d.key == 'builtin:');
+    if (speaker.isEmpty) return;
+    if (!engine.playCallAlert('aaudio:${speaker.first.id}')) return;
+    _alertTimer?.cancel();
+    _alertTimer = Timer(
+      const Duration(milliseconds: 1500),
+      engine.stopCallAlert,
+    );
   }
 
   @override
   void dispose() {
+    _alertTimer?.cancel();
     _subscription.cancel();
     _deviceChanges?.cancel();
     _statusTimer?.cancel();

@@ -21,6 +21,7 @@ through locked queues.
 #include "adif.hh"
 #include "audio_engine.hh"
 #include "band_plans.hh"
+#include "call_alert.hh"
 #include "modem.hh"
 #include "operator_notice.hh"
 
@@ -405,6 +406,36 @@ int32_t cg_valid_call(const char *call_sign) {
 
 int32_t cg_valid_grid(const char *grid) {
 	return grid && valid_gridsquare(grid) ? 1 : 0;
+}
+
+int32_t cg_names_call(const char *text, const char *call_sign) {
+	return text && call_sign && message_names_call(text, call_sign) ? 1 : 0;
+}
+
+namespace {
+std::mutex alert_mutex;
+AudioEngine *alert_audio = nullptr;  // opened on the first ding
+}
+
+int32_t cg_call_alert(const char *device) {
+	std::lock_guard<std::mutex> lock(alert_mutex);
+	std::string error, note;
+	if (!alert_audio) {
+		alert_audio = new AudioEngine;
+		if (!alert_audio->init(error)) {
+			delete alert_audio;
+			alert_audio = nullptr;
+			return -1;
+		}
+	}
+	const int rate = 48000;
+	return alert_audio->play(call_alert_sound(rate, 1), device ? device : "", rate, 1, error, note) ? 0 : -1;
+}
+
+void cg_call_alert_stop(void) {
+	std::lock_guard<std::mutex> lock(alert_mutex);
+	if (alert_audio)
+		alert_audio->stop_playback();
 }
 
 int32_t cg_is_cq_call(const char *text) {
