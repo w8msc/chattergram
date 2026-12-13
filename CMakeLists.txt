@@ -227,6 +227,9 @@ if(UNIX AND NOT APPLE AND NOT ANDROID)
 	set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 	# The X11/Wayland platform plugins are loaded at runtime, not linked.
 	set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-qpa-plugins")
+	# Adds the Ham Radio group to desktop menus: chattergram.desktop is only in
+	# that category, so without the group it would be listed under Other.
+	set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "extra-xdg-menus")
 	set(CHATTERGRAM_DEB_SUFFIX "" CACHE STRING "Distribution tag in the .deb file name, e.g. debian12")
 	set(_deb_suffix)
 	if(CHATTERGRAM_DEB_SUFFIX)

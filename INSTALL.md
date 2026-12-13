@@ -100,8 +100,10 @@ Install it from a terminal (`apt` also installs the Qt libraries it needs):
 
     sudo apt install ./chattergram_<version>_debian12_amd64.deb
 
-ChatterGram then appears in the menu under Internet (or Ham Radio). To
-update, install a newer `.deb` the same way. To remove it:
+ChatterGram then appears in the menu under Ham Radio. `apt` also installs
+`extra-xdg-menus`, which adds that group to the menu; without it, or on a
+desktop that doesn't use it, ChatterGram is listed under Other. To update,
+install a newer `.deb` the same way. To remove it:
 `sudo apt remove chattergram`.
 
 ### Any distribution: AppImage
