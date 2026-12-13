@@ -13,7 +13,6 @@ Receive pane: running log of received and sent messages, oldest at the top
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextLayout>
-#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -76,18 +75,6 @@ QString grid_from_text(const QString &text) {
 	return t.left(2).toUpper() + t.mid(2, 2) + t.mid(4, 2).toLower() + t.mid(6);
 }
 
-QString rst_from_text(const QString &text) {
-	// Trim only punctuation (so "59dB" and "JO62" are rejected, not cut
-	// down to a number), but keep a leading sign.
-	QString t = text.trimmed();
-	while (!t.isEmpty() && !t.back().isLetterOrNumber())
-		t.chop(1);
-	while (!t.isEmpty() && !t.front().isLetterOrNumber() && t.front() != '-' && t.front() != '+')
-		t.remove(0, 1);
-	static const QRegularExpression report("^[-+]?[0-9]{1,3}$");
-	return report.match(t).hasMatch() ? t : QString();
-}
-
 namespace {
 
 // Without the date, to leave the width to the messages: the pane holds this
@@ -96,7 +83,7 @@ QString time_text(const LogEntry &e) {
 	return e.time.toUTC().toString("HH:mm:ss") + "Z";
 }
 
-// What follows the call sign. An entry without a message ("Received ping")
+// What follows the call sign. An entry without a message ("Received a ping from W1AW")
 // shows its info in place of the message instead.
 QString side_info(const LogEntry &e) {
 	if (e.text.isEmpty())
@@ -317,9 +304,8 @@ void RxView::showMenu(const QPoint &global_pos, const QString &clicked_call) {
 	QString call = call_sign_from_text(selected);
 	if (call.isEmpty())
 		call = clicked_call;
-	// Offer the selection for the QSO fields too: their grid and reports.
+	// Offer the selection as their grid too.
 	QString grid = grid_from_text(selected);
-	QString rst = rst_from_text(selected);
 	QList<QAction *> uses;
 	auto use = [&](const QString &label, auto &&emit_it) {
 		auto *a = new QAction(label, menu);
@@ -330,10 +316,6 @@ void RxView::showMenu(const QPoint &global_pos, const QString &clicked_call) {
 		use(tr("Use %1 as Other Station").arg(call), [this, call] { emit callClicked(call); });
 	if (!grid.isEmpty())
 		use(tr("Use %1 as Their Grid").arg(grid), [this, grid] { emit gridSelected(grid); });
-	if (!rst.isEmpty()) {
-		use(tr("Use %1 as RST Received").arg(rst), [this, rst] { emit rstReceivedSelected(rst); });
-		use(tr("Use %1 as RST Sent").arg(rst), [this, rst] { emit rstSentSelected(rst); });
-	}
 	if (!uses.isEmpty()) {
 		QAction *first = menu->actions().isEmpty() ? nullptr : menu->actions().first();
 		menu->insertActions(first, uses);

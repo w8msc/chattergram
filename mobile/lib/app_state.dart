@@ -22,7 +22,9 @@ class ChatMessage {
 
   final MessageKind kind;
   final String call;
-  final String info; // "Received", "Transmitted (1/2)", "Received ping", ...
+
+  /// "Received", "Transmitted (1/2)", "Received a ping from W1AW", ...
+  final String info;
   final String text;
   final DateTime time;
 }
@@ -127,7 +129,7 @@ class AppState extends ChangeNotifier {
   /// The QSO being worked (ham): start and end time in UTC, filled in as
   /// messages are exchanged with [otherCall], like the desktop's QSO row.
   DateTime? qsoStart, qsoEnd;
-  String rstSent = '', rstRcvd = '', theirGrid = '';
+  String theirGrid = '', comment = '';
 
   void touchQso() {
     if (otherCall.isEmpty) return;
@@ -139,7 +141,7 @@ class AppState extends ChangeNotifier {
 
   void clearQso() {
     qsoStart = qsoEnd = null;
-    rstSent = rstRcvd = theirGrid = '';
+    theirGrid = comment = '';
     otherCall = '';
     notifyListeners();
   }
@@ -155,9 +157,8 @@ class AppState extends ChangeNotifier {
     required String call,
     required DateTime start, // UTC
     required DateTime end, // UTC
-    String rstSent = '',
-    String rstRcvd = '',
     String grid = '',
+    String comment = '',
   }) async {
     if (!validCallSign(call)) return "Enter the other station's call sign";
     if (grid.isNotEmpty && !validTheirGrid(grid)) {
@@ -177,8 +178,7 @@ class AppState extends ChangeNotifier {
         freqMhz: settings.freqMhz,
         myGrid: settings.grid,
         grid: grid.isEmpty ? '' : normalizeGrid(grid),
-        rstSent: rstSent.trim(),
-        rstRcvd: rstRcvd.trim(),
+        comment: comment.trim(),
       ),
       appVersion,
     );
@@ -396,7 +396,7 @@ class AppState extends ChangeNotifier {
         'Transmitted',
         'CQ CQ CQ de N0CALL N0CALL pse k',
       ),
-      ChatMessage(MessageKind.info, 'DL1ABC', 'Received ping'),
+      ChatMessage(MessageKind.info, 'DL1ABC', 'Received a ping from DL1ABC'),
       ChatMessage(
         MessageKind.received,
         'DL1ABC',
@@ -460,7 +460,11 @@ class AppState extends ChangeNotifier {
       case EngineEventType.ping:
         setStatus(from());
         heard();
-        _log(MessageKind.info, e.callSign, 'Received ping');
+        _log(
+          MessageKind.info,
+          e.callSign,
+          'Received a ping from ${e.callSign}',
+        );
       case EngineEventType.heapError:
         setStatus('Not enough memory');
       case EngineEventType.decodeFailed:

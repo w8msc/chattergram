@@ -151,8 +151,8 @@ ARM only. On Android the microphone is opened unprocessed (no noise
 suppression or AGC, which damage the signal). For ham, the bar under the
 waterfall has the band and frequency (the desktop's band plan presets, or
 any frequency) and a Log QSO button: the form takes the other station, UTC
-date and times (filled in as messages are exchanged), frequency, reports and
-their grid, and appends the QSO to `chattergram.adif` with the desktop's ADIF
+date and times (filled in as messages are exchanged), frequency, their grid
+and a comment, and appends the QSO to `chattergram.adif` with the desktop's ADIF
 writer; ⋮ → Share ADIF log sends it to another app. Not in the Android app
 yet: PTT (use the radio's VOX).
 For screenshots, build with `--dart-define=CHATTERGRAM_DEMO=true` to start
@@ -236,7 +236,7 @@ saved with the other settings (on Linux in
 Macro tags: `<MYCALL>` `<CALL>` `<MYGRID>` `<MYGRID4>` `<TIME>` `<UTC>` `<DATE>` `<UDATE>` `<RXMSG>`
 insert text (all times and dates in UTC); `<CLEAR>` empties the transmit
 pane first, `<TX>` transmits it, `<PING>` sends a ping, `<RESET_QSO>` clears
-the QSO fields (call, grid, RST, date and times) after the macro's text is
+the QSO fields (call, grid, comment, date and times) after the macro's text is
 filled in. Unknown tags are left as typed.
 
 Settings → Appearance switches between the system's light/dark mode, Light
@@ -281,10 +281,9 @@ not SSB; likewise ChatterGram audio sent through an FM radio is an OFDM
 contact, and FM in a log means a voice contact. OFDM is the ADIF 3.1.8
 mode for this family of signals. ADIF lists only RIBBIT_PIX and RIBBIT_SMS
 as OFDM submodes, neither of which is Rattlegram's signal, so SUBMODE is
-left empty rather than borrowing one. Logging services (LoTW, QRZ, contest
-software) count OFDM as a digital mode, which is correct for these
-contacts. To record how it was sent, add it to the comment, e.g.
-"ChatterGram via 2m FM".
+left empty rather than borrowing one. Logbook of The World doesn't accept
+OFDM yet; see [Uploading to LoTW](#uploading-to-lotw) for the workaround. To
+record how it was sent, add it to the comment, e.g. "ChatterGram via 2m FM".
 
 The log's mode is separate from the FCC emission type, which describes
 what the transmitter does: audio data through an FM radio is an F2D
@@ -325,11 +324,11 @@ in a received message) sets the date and start time to now. Once the other
 station's call is set, exchanging a
 message with them fills in the date and start time and moves the end time
 forward; Now buttons and manual edits work too. Sending a CQ clears the
-other station's call, since it starts a new contact. RST sent/received and
-their grid square are always optional. Log QSO (Cmd/Ctrl+L) ends the QSO
+other station's call, since it starts a new contact. Their grid
+square and the comment are always optional. Log QSO (Cmd/Ctrl+L) ends the QSO
 at that moment: it sets the end date and time to now (and the date and
 start too, if they are blank), then writes one record with QSO_DATE,
-TIME_ON, QSO_DATE_OFF, TIME_OFF, RST_SENT, RST_RCVD and GRIDSQUARE and
+TIME_ON, QSO_DATE_OFF, TIME_OFF, GRIDSQUARE and COMMENT and
 clears the call and all QSO fields. The MHz field shows the preset
 chosen in the top bar; select Manual Frequency there to unlock it and type any
 amateur frequency (e.g. 14.0705). The band follows the frequency, and both
@@ -340,9 +339,38 @@ every received message can be logged as well. Records go to an ADIF 3.1.8
 ADIF file, by default
 `~/Documents/ChatterGram/chattergram.adif` (Settings → Station & Log; File →
 Show ADIF Log File). Records use `MODE` `OFDM` without `SUBMODE`, since ADIF
-3.1.8 defines no submode for it. The message goes in `COMMENT`,
-transliterated to ASCII because ADIF files are ASCII only. `FREQ`/`BAND` and
+3.1.8 defines no submode for it. The Comment field, your own
+note such as "ChatterGram via 2m FM", goes in `COMMENT`; it is never
+transmitted. Records of received messages have the message there instead.
+Both are transliterated to ASCII because ADIF files are ASCII only. `FREQ`/`BAND` and
 `MY_GRIDSQUARE` are written when set.
+
+#### Uploading to LoTW
+
+OFDM is a valid mode in the current ADIF standard, but ARRL's Logbook of The
+World (LoTW) doesn't recognize it yet (as of December 2026, TQSL 2.8.6 with
+configuration data 11.36), so these QSOs are rejected. Until it does, you can
+tell TQSL, the program that signs and uploads your log, to send OFDM as the
+generic mode **DATA**. This is
+[ARRL's own method](https://lotw.arrl.org/lotw-help/pref-adi/) for modes LoTW
+doesn't know. Set it up once on each computer you upload from:
+
+1. In TQSL, open File → Display or Modify Preferences (macOS: the application
+   menu → Preferences).
+2. On the **ADIF Modes** tab, click **Add...**.
+3. Type `OFDM` in **ADIF Mode**, choose `DATA` under **Resulting TQSL mode**
+   and click **OK**.
+
+Then sign and upload the ADIF file as usual. Only the upload changes: your
+ChatterGram log keeps `OFDM`, so there is no need to edit it.
+
+- LoTW confirms a contact when both stations' modes are the same or in the
+  same mode group, so the other station should upload it as DATA too.
+- The QSO is recorded in LoTW as DATA, not OFDM, which may not count for
+  awards that need an exact mode match. A QSO can't be deleted from LoTW once
+  uploaded.
+- When LoTW accepts OFDM, delete the mapping on the same tab so new QSOs are
+  sent as OFDM.
 
 #### Their grid square, read from their messages
 

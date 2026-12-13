@@ -140,7 +140,7 @@ struct LogEntry {
 	QDateTime time;
 	Kind kind = Kind::Info;
 	QString call;
-	QString info;  // "Received", "Transmitted", "Received ping", ...
+	QString info;  // "Received", "Transmitted", "Received a ping from W1AW", ...
 	QString text;  // message body, empty for info lines
 	// Sent text that was split: this is part number `part` of `parts`.
 	int part = 1, parts = 1;

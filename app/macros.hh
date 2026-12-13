@@ -12,7 +12,7 @@ replaced when the macro runs; action tags control what happens afterwards:
 	<TX>      transmit the transmit pane right away
 	<PING>    send a ping
 	<CLEAR>   clear the transmit pane before inserting
-	<RESET_QSO> clear the QSO fields: call, grid, RST, date and times
+	<RESET_QSO> clear the QSO fields: call, grid, comment, date and times
 
 Unknown tags are left as typed.
 */

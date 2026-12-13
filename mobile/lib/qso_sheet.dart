@@ -1,5 +1,5 @@
-// Log QSO form (ham): the other station, UTC date and times, reports and
-// their grid square, written to the ADIF log like the desktop's QSO row.
+// Log QSO form (ham): the other station, UTC date and times, their
+// grid square and a comment, written to the ADIF log like the desktop's QSO row.
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,9 +29,8 @@ class _QsoSheetState extends State<QsoSheet> {
   late final _date_ = TextEditingController(text: _date(state.qsoStart));
   late final _start = TextEditingController(text: _time(state.qsoStart));
   late final _end = TextEditingController(text: _time(state.qsoEnd));
-  late final _rstSent = TextEditingController(text: state.rstSent);
-  late final _rstRcvd = TextEditingController(text: state.rstRcvd);
   late final _grid = TextEditingController(text: state.theirGrid);
+  late final _comment = TextEditingController(text: state.comment);
   // The frequency in use: logged as FREQ, and kept for the next QSO.
   late final _freq = TextEditingController(
     text: state.settings.freqMhz > 0 ? formatMhz(state.settings.freqMhz) : '',
@@ -50,19 +49,9 @@ class _QsoSheetState extends State<QsoSheet> {
   @override
   void dispose() {
     // Keep what was typed for the next time the form opens.
-    state.rstSent = _rstSent.text.trim();
-    state.rstRcvd = _rstRcvd.text.trim();
     state.theirGrid = _grid.text.trim();
-    for (final c in [
-      _call,
-      _date_,
-      _start,
-      _end,
-      _rstSent,
-      _rstRcvd,
-      _grid,
-      _freq,
-    ]) {
+    state.comment = _comment.text.trim();
+    for (final c in [_call, _date_, _start, _end, _grid, _comment, _freq]) {
       c.dispose();
     }
     super.dispose();
@@ -118,9 +107,8 @@ class _QsoSheetState extends State<QsoSheet> {
         call: _call.text.trim(),
         start: start,
         end: end,
-        rstSent: _rstSent.text,
-        rstRcvd: _rstRcvd.text,
         grid: _grid.text.trim(),
+        comment: _comment.text,
       );
     }
     if (!mounted) return;
@@ -128,24 +116,15 @@ class _QsoSheetState extends State<QsoSheet> {
       setState(() => _error = error);
       return;
     }
-    _rstSent.clear();
-    _rstRcvd.clear();
     _grid.clear();
+    _comment.clear();
     Navigator.pop(context);
   }
 
   void _clear() {
     state.clearQso();
     setState(() {
-      for (final c in [
-        _call,
-        _date_,
-        _start,
-        _end,
-        _rstSent,
-        _rstRcvd,
-        _grid,
-      ]) {
+      for (final c in [_call, _date_, _start, _end, _grid, _comment]) {
         c.clear();
       }
       _error = null;
@@ -169,10 +148,6 @@ class _QsoSheetState extends State<QsoSheet> {
     final timeChars = [
       FilteringTextInputFormatter.allow(RegExp('[0-9:]')),
       LengthLimitingTextInputFormatter(8),
-    ];
-    final rstChars = [
-      FilteringTextInputFormatter.allow(RegExp('[-+0-9]')),
-      LengthLimitingTextInputFormatter(4),
     ];
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -275,26 +250,13 @@ class _QsoSheetState extends State<QsoSheet> {
               ],
             ),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _rstSent,
-                    keyboardType: TextInputType.text,
-                    inputFormatters: rstChars,
-                    decoration: box('RST sent', 'e.g. 59'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: _rstRcvd,
-                    keyboardType: TextInputType.text,
-                    inputFormatters: rstChars,
-                    decoration: box('RST rcvd', 'e.g. 57'),
-                  ),
-                ),
-              ],
+            TextField(
+              controller: _comment,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: box(
+                'Comment',
+                'optional, logged but not transmitted',
+              ),
             ),
             const SizedBox(height: 8),
             Text(

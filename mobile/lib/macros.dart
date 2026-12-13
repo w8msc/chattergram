@@ -33,7 +33,7 @@ const macroTags = <(String, String)>[
   ('<CLEAR>', 'Clear the message box first'),
   ('<TX>', 'Transmit right away'),
   ('<PING>', 'Send a ping'),
-  ('<RESET_QSO>', 'Clear the QSO: call, grid, RST, date and times'),
+  ('<RESET_QSO>', 'Clear the QSO: call, grid, comment, date and times'),
 ];
 
 class MacroContext {

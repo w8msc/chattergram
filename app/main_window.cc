@@ -194,14 +194,6 @@ MainWindow::MainWindow(QWidget *parent)
 		qso_grid->setText(grid);
 		setStatus(tr("Their grid: %1").arg(grid), true);
 	});
-	connect(rx, &RxView::rstReceivedSelected, this, [this](const QString &rst) {
-		qso_rst_rcvd->setText(rst);
-		setStatus(tr("RST received: %1").arg(rst), true);
-	});
-	connect(rx, &RxView::rstSentSelected, this, [this](const QString &rst) {
-		qso_rst_sent->setText(rst);
-		setStatus(tr("RST sent: %1").arg(rst), true);
-	});
 	connect(rx, &RxView::copyToTransmit, this, [this](const QString &text) {
 		tx->moveCursor(QTextCursor::End);
 		tx->insertPlainText(text);
@@ -841,7 +833,7 @@ void MainWindow::logAdif(const QString &their_call, const QString &comment) {
 QWidget *MainWindow::createQsoBar(QWidget *parent) {
 	// One grid, two rows, so labels and fields line up in columns:
 	//   Call  [    ]  Date     [    ]  Start    [    ] [Now]  End [    ] [Now]  MHz [    ]
-	//   Grid  [    ]  RST sent [    ]  RST rcvd [    ]        [   Log QSO    ]
+	//   Grid  [    ]  Comment  [                                    ]  [ Log QSO ]
 	// Narrow enough for laptop screens.
 	auto *box = new QGroupBox(tr("QSO (UTC)"), parent);
 	auto *grid = new QGridLayout(box);
@@ -950,22 +942,23 @@ QWidget *MainWindow::createQsoBar(QWidget *parent) {
 			setStatus(tr("%1 MHz is not in an amateur band").arg(qso_freq->text()), true);
 	});
 
-	// Row 1: where and how well, then log it.
+	// Row 1: where, and anything worth noting, then log it.
 	label(tr("Grid"), 1, kCallLabel);
 	qso_grid = add(validated("([A-Ra-r]{2}([0-9]{2}([A-Xa-x]{2})?)?)?"), 1, kCall, grid_width,
 		tr("Their Maidenhead locator, up to 6 characters, e.g. JO62qm"));
-	// Classic RST ("59", "599") or a dB report ("-12") as digital modes use.
-	const QString rst = "[-+]?[0-9]{0,3}";
-	label(tr("RST sent"), 1, kDateLabel);
-	qso_rst_sent = add(validated(rst), 1, kDate, date_width, tr("Signal report you sent, e.g. 59 or -10"));
-	label(tr("RST rcvd"), 1, kStartLabel);
-	qso_rst_rcvd = add(validated(rst), 1, kStart, time_width, tr("Signal report you received"));
+	label(tr("Comment"), 1, kDateLabel);
+	qso_comment = new QLineEdit(box);
+	qso_comment->setObjectName("qsoComment");
+	qso_comment->setPlaceholderText(tr("optional"));
+	qso_comment->setToolTip(tr("Your own note, logged as COMMENT, e.g. ChatterGram via 2m FM. It isn't transmitted. "
+		"ADIF files are plain ASCII, so accents are dropped."));
+	grid->addWidget(qso_comment, 1, kDate, 1, kEndNow - kDate + 1);
 	auto *log_button = new QPushButton(tr("Log QSO"), box);
 	log_button->setAutoDefault(false);
 	log_button->setToolTip(tr("Write this QSO to the ADIF log, then clear it (%1)")
 		.arg(QKeySequence(Qt::CTRL | Qt::Key_L).toString(QKeySequence::NativeText)));
 	connect(log_button, &QPushButton::clicked, this, &MainWindow::logQso);
-	grid->addWidget(log_button, 1, kEndLabel, 1, kEndNow - kEndLabel + 1);
+	grid->addWidget(log_button, 1, kFreqLabel, 1, kFreq - kFreqLabel + 1);
 
 	grid->setColumnStretch(kStretch, 1);
 
@@ -998,9 +991,8 @@ void MainWindow::clearQso() {
 	qso_date->clear();
 	qso_start->clear();
 	qso_end->clear();
-	qso_rst_sent->clear();
-	qso_rst_rcvd->clear();
 	qso_grid->clear();
+	qso_comment->clear();
 }
 
 void MainWindow::logQso() {
@@ -1050,8 +1042,7 @@ void MainWindow::logQso() {
 	r.freq_mhz = settings.radio_freq_mhz;
 	r.my_gridsquare = settings.my_grid.toStdString();
 	r.gridsquare = grid.toStdString();
-	r.rst_sent = qso_rst_sent->text().trimmed().toStdString();
-	r.rst_rcvd = qso_rst_rcvd->text().trimmed().toStdString();
+	r.comment = qso_comment->text().trimmed().toStdString();
 	std::string err;
 	if (!adif_append(QFile::encodeName(settings.adifPath()).toStdString(), r, CHATTERGRAM_VERSION, err)) {
 		setStatus(tr("ADIF log: %1").arg(QString::fromStdString(err)), true);
@@ -1099,7 +1090,7 @@ void MainWindow::onEvent(const Event &ev) {
 		case Event::Type::Ping:
 			from();
 			heard();
-			log(LogEntry::Kind::Info, call, tr("Received ping"));
+			log(LogEntry::Kind::Info, call, tr("Received a ping from %1").arg(call));
 			logAdif(call, tr("RX: ping"));
 			break;
 		case Event::Type::Sync:
