@@ -484,7 +484,7 @@ anonymous default. Supported sample rates: 8000, 16000, 32000, 44100, 48000
     app/    Qt Widgets app; modem_worker runs audio + DSP on its own thread,
             macros.cc expands macro tags, rx_view.cc is the Messages pane
     cli/    chattergram-cli
-    tools/  make_icon.py draws app/icons/chattergram.png
+    tools/  build and release scripts; make_icon.py draws the icons of every app
     tests/  round trip tests over simulated channels (noise, frequency offset,
             all rates, modes and channel layouts)
 

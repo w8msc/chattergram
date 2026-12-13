@@ -1,36 +1,40 @@
 #!/usr/bin/env python3
-"""Draws the ChatterGram application icon (1024x1024 PNG) with the standard
-library only: a rounded square with a row of orthogonal carriers under a
-smooth spectral envelope.
+"""Draws the ChatterGram application icon with the standard library only: the
+spectrum of an OFDM signal, four equally strong carriers that overlap, each
+one at its peak where all the others cross zero.
 
-    python3 tools/make_icon.py app/icons/chattergram.png
-    python3 tools/make_icon.py app/icons/chattergram-256.png 256   # other sizes
+    python3 tools/make_icon.py                    # every icon in the repository
+    python3 tools/make_icon.py icon.png 256       # one file, 256x256 pixels
+    python3 tools/make_icon.py icon.png 256 ios   # full square, no transparency
 """
 
+import json
 import math
+import os
 import struct
 import sys
 import zlib
 
-SIZE = 1024
-SS = 3  # supersampling per axis for anti-aliased edges
+SIZE = 1024  # the design's own units
+SS = 4       # supersampling per axis for anti-aliased edges
 
-
-def lerp(a, b, t):
-    return a + (b - a) * t
-
-
-def mix(c1, c2, t):
-    return tuple(lerp(x, y, t) for x, y in zip(c1, c2))
-
-
-TOP = (18, 94, 110)      # deep teal
-BOTTOM = (10, 38, 64)    # navy
-BAR_LOW = (255, 196, 92)  # amber
-BAR_HIGH = (255, 244, 214)
+TOP = (18, 94, 110)   # deep teal
+BOTTOM = (10, 38, 64) # navy
 MARGIN = 60
 RADIUS = 200
-CARRIERS = 13
+
+CARRIERS = [
+    (255, 118, 97),   # coral
+    (255, 196, 92),   # amber
+    (130, 226, 140),  # green
+    (94, 220, 240),   # cyan
+]
+SPACING = 124         # between carriers; also where each one crosses zero
+BASE_Y = 690          # zero level
+HEIGHT = 480
+LEFT, RIGHT = 140, 884
+STROKE = 27
+FILL = 45 / 255       # opacity under each peak
 
 
 def inside_rounded(x, y):
@@ -42,100 +46,117 @@ def inside_rounded(x, y):
     return (x - cx) ** 2 + (y - cy) ** 2 <= RADIUS ** 2
 
 
-# Carrier bars: equal spacing, heights following a raised-cosine envelope.
-left, right = 205, 819
-pitch = (right - left) / (CARRIERS - 1)
-bar_w = pitch * 0.46
-base_y = 770
-bars = []
-for i in range(CARRIERS):
-    x = left + i * pitch
-    t = (i - (CARRIERS - 1) / 2) / ((CARRIERS - 1) / 2)
-    env = 0.5 * (1 + math.cos(math.pi * t * 0.92))
-    h = 120 + 420 * env
-    bars.append((x - bar_w / 2, x + bar_w / 2, base_y - h))
+def centre(i):
+    return SIZE / 2 + (i - (len(CARRIERS) - 1) / 2) * SPACING
 
 
-def bar_at(x, y):
-    if y > base_y:
-        return None
-    for x0, x1, top in bars:
-        if x0 <= x <= x1 and y >= top:
-            # Round the bar tops.
-            r = (x1 - x0) / 2
-            cx = (x0 + x1) / 2
-            if y < top + r and (x - cx) ** 2 + (y - (top + r)) ** 2 > r * r:
-                return None
-            return (base_y - y) / (base_y - 230)
-    return None
+def curve(i, x):
+    """Height (y) of carrier i's spectrum, sin(pi u) / (pi u)."""
+    u = math.pi * (x - centre(i)) / SPACING
+    return BASE_Y - HEIGHT * (math.sin(u) / u if abs(u) > 1e-9 else 1.0)
 
 
-def envelope_at(x, y):
-    """A thin glowing line over the bar tops."""
-    if not (left - 40 <= x <= right + 40):
-        return 0.0
-    t = (x - (left + right) / 2) / ((right - left) / 2)
-    env = 0.5 * (1 + math.cos(math.pi * max(-1.0, min(1.0, t)) * 0.92))
-    ey = base_y - 120 - 420 * env - 34
-    d = abs(y - ey)
-    return max(0.0, 1.0 - d / 9.0)
+def stroke_span(i, x):
+    """Top and bottom of carrier i's line at x: everything within half the
+    line's width of the curve, so it is equally thick on slopes and peaks."""
+    r = STROKE / 2
+    lo, hi = math.inf, -math.inf
+    steps = 54
+    for k in range(steps + 1):
+        dx = -r + 2 * r * k / steps
+        if LEFT <= x + dx <= RIGHT:
+            y, h = curve(i, x + dx), math.sqrt(max(0.0, r * r - dx * dx))
+            lo, hi = min(lo, y - h), max(hi, y + h)
+    return lo, hi
 
 
-def pixel(x, y):
-    """RGBA for one sample point."""
-    if not inside_rounded(x, y):
-        return (0, 0, 0, 0)
-    g = (y - MARGIN) / (SIZE - 2 * MARGIN)
-    c = mix(TOP, BOTTOM, g)
-    b = bar_at(x, y)
-    if b is not None:
-        c = mix(BAR_LOW, BAR_HIGH, min(1.0, max(0.0, b)))
-    e = envelope_at(x, y)
-    if e > 0 and b is None:
-        c = mix(c, (190, 240, 255), e * 0.85)
-    return (c[0], c[1], c[2], 255)
+def column(x):
+    """What the carriers cover at x: (first y, last y, color, opacity), in
+    drawing order: the areas under the peaks, then the lines."""
+    spans = []
+    for i, color in enumerate(CARRIERS):
+        if abs(x - centre(i)) < SPACING:
+            spans.append((curve(i, x), BASE_Y, color, FILL))
+    for i, color in enumerate(CARRIERS):
+        lo, hi = stroke_span(i, x)
+        if lo < hi:
+            spans.append((lo, hi, color, 1.0))
+    return spans
 
 
-def render(size=SIZE):
-    """Draws the SIZE x SIZE design at size x size pixels."""
-    k = SIZE / size
+def render(size, full_square=False):
+    """Rows of pixels, RGBA, or RGB for a full square."""
+    n = size * SS
+    if full_square:  # the tile's inside, without its margin and corners
+        coords = [MARGIN + (k + 0.5) * (SIZE - 2 * MARGIN) / n for k in range(n)]
+    else:
+        coords = [(k + 0.5) * SIZE / n for k in range(n)]
+    columns = [column(x) for x in coords]
     rows = []
     for py in range(size):
+        acc = [[0.0, 0.0, 0.0, 0] for _ in range(size)]
+        for y in coords[py * SS:(py + 1) * SS]:
+            t = min(1.0, max(0.0, (y - MARGIN) / (SIZE - 2 * MARGIN)))
+            back = [a + (b - a) * t for a, b in zip(TOP, BOTTOM)]
+            for k, x in enumerate(coords):
+                if not full_square and not inside_rounded(x, y):
+                    continue
+                c = back
+                for lo, hi, color, opacity in columns[k]:
+                    if lo <= y <= hi:
+                        c = [a + (b - a) * opacity for a, b in zip(c, color)]
+                p = acc[k // SS]
+                p[0] += c[0]
+                p[1] += c[1]
+                p[2] += c[2]
+                p[3] += 1
         row = bytearray([0])  # PNG filter: none
-        for px in range(size):
-            acc = [0.0, 0.0, 0.0, 0.0]
-            for sy in range(SS):
-                for sx in range(SS):
-                    r, g, b, a = pixel((px + (sx + 0.5) / SS) * k, (py + (sy + 0.5) / SS) * k)
-                    acc[0] += r * a
-                    acc[1] += g * a
-                    acc[2] += b * a
-                    acc[3] += a
-            n = SS * SS
-            a = acc[3] / n
-            if a > 0:
-                row += bytes((round(acc[0] / acc[3]), round(acc[1] / acc[3]), round(acc[2] / acc[3]), round(a)))
+        for r, g, b, count in acc:
+            if count:
+                row += bytes((round(r / count), round(g / count), round(b / count)))
             else:
-                row += b"\0\0\0\0"
+                row += b"\0\0\0"
+            if not full_square:
+                row.append(round(255 * count / (SS * SS)))
         rows.append(bytes(row))
     return b"".join(rows)
 
 
-def write_png(path, raw, size=SIZE):
+def write_png(path, size, full_square=False):
     def chunk(kind, data):
         c = struct.pack(">I", len(data)) + kind + data
         return c + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
-    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    raw = render(size, full_square)
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 2 if full_square else 6, 0, 0, 0)
     with open(path, "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n")
         f.write(chunk(b"IHDR", ihdr))
         f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
         f.write(chunk(b"IEND", b""))
+    print("wrote", path)
+
+
+def write_all():
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    icons = os.path.join(root, "app", "icons")
+    write_png(os.path.join(icons, "chattergram.png"), 1024)
+    for size in (256, 512):
+        write_png(os.path.join(icons, f"chattergram-{size}.png"), size)
+    for res in ("app/android/res", "mobile/android/app/src/main/res"):
+        for density, size in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
+            write_png(os.path.join(root, res, f"mipmap-{density}", "ic_launcher.png"), size)
+    # iOS rounds the corners itself and doesn't allow transparency.
+    ios = os.path.join(root, "mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset")
+    with open(os.path.join(ios, "Contents.json")) as f:
+        images = json.load(f)["images"]
+    for name, size in sorted({(i["filename"], round(float(i["size"].split("x")[0]) * int(i["scale"][0])))
+                              for i in images if "filename" in i}):
+        write_png(os.path.join(ios, name), size, full_square=True)
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "chattergram.png"
-    size = int(sys.argv[2]) if len(sys.argv) > 2 else SIZE
-    write_png(out, render(size), size)
-    print("wrote", out)
+    if len(sys.argv) > 1:
+        write_png(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else SIZE, sys.argv[3:] == ["ios"])
+    else:
+        write_all()
