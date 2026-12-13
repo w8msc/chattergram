@@ -6,7 +6,6 @@ Receive pane: running log of received and sent messages, oldest at the top
 
 #include <QAbstractTextDocumentLayout>
 #include <QContextMenuEvent>
-#include <QFontDatabase>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
@@ -19,6 +18,7 @@ Receive pane: running log of received and sent messages, oldest at the top
 #include <algorithm>
 
 #include "adif.hh"
+#include "appearance.hh"
 #include "modem.hh"
 
 namespace chattergram {
@@ -234,10 +234,7 @@ RxView::RxView(QWidget *parent) : QTextEdit(parent), info(new InfoColumn(this)) 
 	setReadOnly(true);
 	setUndoRedoEnabled(false);
 	setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
-	QFont f = font();
-	f.setStyleHint(QFont::Monospace);
-	f.setFamily(QFontDatabase::systemFont(QFontDatabase::FixedFont).family());
-	setFont(f);
+	setFont(fixed_width_font(font()));
 	auto repaint_info = [this] { info->update(); };
 	connect(verticalScrollBar(), &QScrollBar::valueChanged, info, repaint_info);
 	connect(document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, info, repaint_info);

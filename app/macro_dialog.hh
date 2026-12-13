@@ -29,6 +29,7 @@ private:
 	QLineEdit *label;
 	QPlainTextEdit *text;
 	QLabel *preview;
+	QLabel *notes;
 };
 
 }

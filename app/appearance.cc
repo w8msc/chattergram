@@ -1,10 +1,11 @@
 /*
-Light / dark mode preference
+Light / dark mode preference and the fixed-width font
 */
 
 #include "appearance.hh"
 
 #include <QApplication>
+#include <QFontDatabase>
 #include <QPalette>
 #include <QStyle>
 #include <QStyleFactory>
@@ -90,6 +91,12 @@ void apply_appearance(Appearance appearance) {
 	o.fallback = true;
 	QApplication::setStyle(QStyleFactory::create("Fusion"));
 	QApplication::setPalette(appearance == Appearance::Dark ? fusion_dark() : QApplication::style()->standardPalette());
+}
+
+QFont fixed_width_font(QFont base) {
+	base.setStyleHint(QFont::Monospace);
+	base.setFamily(QFontDatabase::systemFont(QFontDatabase::FixedFont).family());
+	return base;
 }
 
 }
