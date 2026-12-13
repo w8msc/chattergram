@@ -10,6 +10,7 @@ Optionally pass a path to save a screenshot of the main window.
 #include <QDir>
 #include <QFile>
 #include <QComboBox>
+#include <QFontMetrics>
 #include <QGroupBox>
 #include <QKeyEvent>
 #include <QLabel>
@@ -29,6 +30,7 @@ Optionally pass a path to save a screenshot of the main window.
 #include <utility>
 
 #include "appearance.hh"
+#include "macro_dialog.hh"
 #include "macros.hh"
 #include "rx_view.hh"
 #include "rx_view.hh"
@@ -93,6 +95,24 @@ void test_macros() {
 
 	auto d = default_macros();
 	CHECK(d.size() == kMacroCount && !d[0].empty() && d[kMacroCount - 1].empty(), "defaults wrong");
+}
+
+// Columns line up in the macro editor: fixed-width text, and nothing in
+// front of its first line.
+void test_macro_dialog() {
+	const QString grid = "     0 1 2\n20 |   ! \" |\n60 | ` i W |";
+	MacroDialog dialog(9, Macro{"Grid", grid + "<TX>"}, MacroContext{});
+	auto *text = dialog.findChild<QPlainTextEdit *>();
+	auto *preview = dialog.findChild<QLabel *>("macroPreview");
+	CHECK(text && preview, "macro text or preview missing");
+	if (!text || !preview)
+		return;
+	CHECK(preview->text() == grid, "preview: '%s'", qPrintable(preview->text()));
+	for (const QWidget *w : {static_cast<QWidget *>(text), static_cast<QWidget *>(preview)}) {
+		const QFontMetrics fm(w->font());
+		CHECK(fm.horizontalAdvance("iiii") == fm.horizontalAdvance("WWWW"), "%s font isn't fixed-width",
+			w->metaObject()->className());
+	}
 }
 
 void test_message_log() {
@@ -426,6 +446,7 @@ int main(int argc, char **argv) {
 	qRegisterMetaType<PttSettings>();
 
 	test_macros();
+	test_macro_dialog();
 	test_message_log();
 	test_ptt_settings();
 	test_station_required();

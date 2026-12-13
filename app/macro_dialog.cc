@@ -14,6 +14,7 @@ Editor for one macro button
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include "appearance.hh"
 #include "modem.hh"
 
 namespace chattergram {
@@ -28,6 +29,7 @@ MacroDialog::MacroDialog(int index, const Macro &m, const MacroContext &context,
 	label->setPlaceholderText(tr("F%1").arg(index + 1));
 	form->addRow(tr("Button label:"), label);
 	text = new QPlainTextEdit(m.text, this);
+	text->setFont(fixed_width_font(text->font()));
 	text->setTabChangesFocus(true);
 	text->setMinimumSize(420, 90);
 	form->addRow(tr("Text:"), text);
@@ -51,11 +53,19 @@ MacroDialog::MacroDialog(int index, const Macro &m, const MacroContext &context,
 	}
 	layout->addLayout(tags);
 
+	// On a line of its own, so the first line of the text isn't shifted.
+	layout->addWidget(new QLabel(tr("Preview:"), this));
 	preview = new QLabel(this);
+	preview->setObjectName("macroPreview");
+	preview->setFont(fixed_width_font(preview->font()));
 	preview->setWordWrap(true);
 	preview->setTextFormat(Qt::PlainText);
 	preview->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	layout->addWidget(preview);
+	notes = new QLabel(this);
+	notes->setWordWrap(true);
+	notes->setTextFormat(Qt::PlainText);
+	layout->addWidget(notes);
 
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::Reset, this);
 	buttons->button(QDialogButtonBox::Reset)->setText(tr("Clear"));
@@ -84,15 +94,17 @@ void MacroDialog::updatePreview() {
 		actions << tr("sends a ping");
 	if (r.transmit)
 		actions << tr("transmits");
-	QString msg = tr("Preview: %1").arg(r.text.isEmpty() ? tr("(no text)") : r.text);
+	preview->setText(r.text.isEmpty() ? tr("(no text)") : r.text);
+	QStringList lines;
 	int bytes = r.text.toUtf8().size();
 	if (bytes > kPayloadMax)
-		msg += tr("\n%1 bytes, sent as several messages").arg(bytes);
+		lines << tr("%1 bytes, sent as several messages").arg(bytes);
 	if (!actions.isEmpty())
-		msg += "\n" + tr("Then %1.").arg(actions.join(tr(", then ")));
+		lines << tr("Then %1.").arg(actions.join(tr(", then ")));
 	if (!r.missing.isEmpty())
-		msg += "\n" + tr("Currently empty: %1").arg(r.missing.join(", "));
-	preview->setText(msg);
+		lines << tr("Currently empty: %1").arg(r.missing.join(", "));
+	notes->setText(lines.join('\n'));
+	notes->setVisible(!lines.isEmpty());
 }
 
 }
