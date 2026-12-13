@@ -24,7 +24,7 @@ const QList<MacroTag> &macro_tags() {
 		{"<CLEAR>", QT_TRANSLATE_NOOP("Macro", "Clear the transmit pane first")},
 		{"<TX>", QT_TRANSLATE_NOOP("Macro", "Transmit right away")},
 		{"<PING>", QT_TRANSLATE_NOOP("Macro", "Send a ping")},
-		{"<RESET_QSO>", QT_TRANSLATE_NOOP("Macro", "Clear the QSO fields: call, grid, RST, date and times")},
+		{"<RESET_QSO>", QT_TRANSLATE_NOOP("Macro", "Clear the QSO fields: call, grid, comment, date and times")},
 	};
 	return tags;
 }

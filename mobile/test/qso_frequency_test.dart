@@ -1,4 +1,4 @@
-// The Log QSO form's frequency: any amateur frequency, with its band.
+// The Log QSO form: any amateur frequency, with its band, and a comment.
 
 import 'package:chattergram/app_state.dart';
 import 'package:chattergram/native.dart';
@@ -69,6 +69,10 @@ void main() {
     expect(find.textContaining('not in an amateur band;'), findsOneWidget);
     expect(state.settings.freqMhz, 145.53);
 
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Comment'),
+      ' ChatterGram via 20m USB ',
+    );
     await tester.enterText(field, '14,0705');
     await tester.pump();
     expect(find.text('Band: 20m (from the frequency)'), findsOneWidget);
@@ -78,6 +82,8 @@ void main() {
     });
     expect(engine.records.single.freqMhz, 14.0705);
     expect(engine.records.single.band, '20m');
+    expect(engine.records.single.comment, 'ChatterGram via 20m USB');
+    expect(state.comment, isEmpty);
     final saved = await Settings.load();
     expect((saved.band, saved.freqMhz), ('20m', 14.0705));
   });

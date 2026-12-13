@@ -126,8 +126,12 @@ void test_message_log() {
 	CHECK(line == "2026-11-27 21:30:05Z  DL1ABC  Received: line one\n    line two\n", "line '%s'", qPrintable(line));
 	LogEntry ping;
 	ping.time = e.time;
-	ping.info = "Received ping";
-	CHECK(message_log_line(ping) == "2026-11-27 21:30:05Z  -  Received ping\n", "info line '%s'",
+	ping.call = "W1AW";
+	ping.info = "Received a ping from W1AW";
+	CHECK(message_log_line(ping) == "2026-11-27 21:30:05Z  W1AW  Received a ping from W1AW\n", "info line '%s'",
+		qPrintable(message_log_line(ping)));
+	ping.call.clear();
+	CHECK(message_log_line(ping).startsWith("2026-11-27 21:30:05Z  -  "), "line without a call '%s'",
 		qPrintable(message_log_line(ping)));
 
 	QDir("message_log_test").removeRecursively();
@@ -348,13 +352,13 @@ void test_message_pane() {
 	e.call = "K1ABC";
 	e.text = "  > ^ <";
 	view.append(e);
-	e.info = "Received ping";
+	e.info = "Received a ping from W1AW";
 	e.text.clear();
 	view.append(e);
 	QApplication::processEvents();
 	if (qEnvironmentVariableIsSet("PANE_SHOT"))
 		view.grab().save(qEnvironmentVariable("PANE_SHOT"));
-	CHECK(view.toPlainText() == "  /\\_/\\\n ( o.o )\n  > ^ <\nReceived ping", "pane text: '%s'",
+	CHECK(view.toPlainText() == "  /\\_/\\\n ( o.o )\n  > ^ <\nReceived a ping from W1AW", "pane text: '%s'",
 		qPrintable(view.toPlainText()));
 
 	auto *info = view.findChild<QWidget *>("messageInfo");
@@ -471,12 +475,6 @@ int main(int argc, char **argv) {
 	CHECK(grid_from_text("(FN31)") == "FN31" && grid_from_text("FN31pr42") == "FN31pr42", "grid variants");
 	CHECK(grid_from_text("JO6").isEmpty() && grid_from_text("ZZ99").isEmpty() && grid_from_text("hello").isEmpty(),
 		"invalid grid accepted");
-
-	CHECK(rst_from_text("59") == "59" && rst_from_text(" 599.") == "599", "plain rst");
-	CHECK(rst_from_text("-12,") == "-12" && rst_from_text("(+05)") == "+05", "signed rst: '%s' '%s'",
-		qPrintable(rst_from_text("-12,")), qPrintable(rst_from_text("(+05)")));
-	CHECK(rst_from_text("5999").isEmpty() && rst_from_text("59dB").isEmpty() && rst_from_text("JO62").isEmpty(),
-		"invalid rst accepted");
 
 	{
 		QSettings s;
@@ -635,19 +633,15 @@ int main(int argc, char **argv) {
 
 	// QSO logging.
 	{
-		QLineEdit *date = nullptr, *start = nullptr, *end = nullptr, *rst_sent = nullptr, *rst_rcvd = nullptr, *grid = nullptr;
+		QLineEdit *date = nullptr, *start = nullptr, *end = nullptr, *comment = nullptr, *grid = nullptr;
 		date = window.findChild<QLineEdit *>("qsoDate");
 		start = window.findChild<QLineEdit *>("qsoStart");
 		end = window.findChild<QLineEdit *>("qsoEnd");
-		for (auto *e : window.findChildren<QLineEdit *>()) {
-			if (e->toolTip().startsWith("Signal report you sent"))
-				rst_sent = e;
-			else if (e->toolTip().startsWith("Signal report you received"))
-				rst_rcvd = e;
-			else if (e->toolTip().startsWith("Their Maidenhead"))
+		comment = window.findChild<QLineEdit *>("qsoComment");
+		for (auto *e : window.findChildren<QLineEdit *>())
+			if (e->toolTip().startsWith("Their Maidenhead"))
 				grid = e;
-		}
-		CHECK(rst_sent && rst_rcvd && grid, "RST/grid fields missing");
+		CHECK(comment && grid, "comment/grid fields missing");
 		QPushButton *log_button = button_starting_with(&window, "Log QSO");
 		CHECK(date && start && end && log_button && other, "QSO fields missing");
 		if (date && start && end && log_button && other) {
@@ -664,9 +658,8 @@ int main(int argc, char **argv) {
 			CHECK(date->text() == "2026-11-27", "fields cleared after a failed log");
 
 			other->setText("DL1ABC");
-			if (rst_sent && rst_rcvd && grid) {
-				rst_sent->setText("59");
-				rst_rcvd->setText("-12");
+			if (comment && grid) {
+				comment->setText(" ChatterGram via 2m FM ");
 				grid->setText("jo6");
 				log_button->click();
 				CHECK(read_log().isEmpty() && grid->hasFocus() == grid->isActiveWindow(), "3-character grid accepted");
@@ -674,9 +667,10 @@ int main(int argc, char **argv) {
 			}
 			log_button->click();
 			QString adi = read_log();
-			CHECK(adi.contains("<GRIDSQUARE:6>JO62qm <RST_SENT:2>59 <RST_RCVD:3>-12"), "rst/grid: %s", qPrintable(adi));
-			CHECK(rst_sent && rst_sent->text().isEmpty() && rst_rcvd->text().isEmpty() && grid->text().isEmpty(),
-				"RST/grid not cleared");
+			CHECK(adi.contains("<GRIDSQUARE:6>JO62qm") && adi.contains("<COMMENT:21>ChatterGram via 2m FM"),
+				"comment/grid: %s", qPrintable(adi));
+			CHECK(!adi.contains("<RST_"), "signal report written: %s", qPrintable(adi));
+			CHECK(comment && comment->text().isEmpty() && grid && grid->text().isEmpty(), "comment/grid not cleared");
 			// The QSO ends when Log QSO is clicked, whatever End held.
 			QString today = QDateTime::currentDateTimeUtc().date().toString("yyyyMMdd");
 			CHECK(adi.contains("<CALL:6>DL1ABC <QSO_DATE:8>20261127 <TIME_ON:6>235830 "
@@ -698,6 +692,7 @@ int main(int argc, char **argv) {
 			CHECK(adi.contains("<CALL:5>K1ABC <QSO_DATE:8>" + today) && other->text().isEmpty(),
 				"QSO without times not logged: %s", qPrintable(adi));
 			CHECK(adi.count("<GRIDSQUARE:") == 1, "grid written without one entered: %s", qPrintable(adi));
+			CHECK(adi.count("<COMMENT:") == 1, "comment written without one entered: %s", qPrintable(adi));
 
 			// A typed frequency is logged with the band it lies in, also one
 			// without presets, and stays for the next QSO.

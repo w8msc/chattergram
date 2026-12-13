@@ -1,13 +1,18 @@
 // The QSO in progress: choosing a caller starts it, in UTC, like the desktop.
 
+import 'dart:async';
+
 import 'package:chattergram/app_state.dart';
 import 'package:chattergram/native.dart';
 import 'package:chattergram/settings.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _NoEngine implements ModemEngine {
+  final received = StreamController<EngineEvent>.broadcast(sync: true);
+
   @override
-  Stream<EngineEvent> get events => const Stream.empty();
+  Stream<EngineEvent> get events => received.stream;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -33,5 +38,18 @@ void main() {
     expect(state.otherCall, 'K1ABC');
     expect(state.qsoStart!.isAfter(before), isTrue);
     expect(state.qsoEnd, isNull);
+  });
+
+  test('a received ping says who sent it', () {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => '/nonexistent',
+        );
+    final engine = _NoEngine();
+    final state = AppState(Settings(), engine);
+    engine.received.add(EngineEvent(EngineEventType.ping, callSign: 'K1ABC'));
+    expect(state.messages.last.call, 'K1ABC');
+    expect(state.messages.last.info, 'Received a ping from K1ABC');
   });
 }

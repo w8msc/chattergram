@@ -183,7 +183,7 @@ private:
 	QComboBox *preset_combo;
 	bool manual_frequency = false; // Manual Frequency selected in preset_combo
 	QLineEdit *qso_date, *qso_start, *qso_end;
-	QLineEdit *qso_rst_sent, *qso_rst_rcvd, *qso_grid, *qso_freq;
+	QLineEdit *qso_grid, *qso_comment, *qso_freq;
 	bool updating_combos = false;
 	QLabel *tx_indicator;
 	QPushButton *send_button, *ping_button;

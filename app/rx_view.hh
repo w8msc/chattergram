@@ -22,9 +22,6 @@ QString call_sign_from_text(const QString &text);
 // "JO62qm"), or empty.
 QString grid_from_text(const QString &text);
 
-// Selected text as a signal report ("59", "599", "-12", "+05"), or empty.
-QString rst_from_text(const QString &text);
-
 class RxView : public QTextEdit {
 	Q_OBJECT
 
@@ -42,10 +39,6 @@ signals:
 	void copyToTransmit(const QString &text);
 
 	void gridSelected(const QString &grid);
-
-	void rstReceivedSelected(const QString &rst);
-
-	void rstSentSelected(const QString &rst);
 
 protected:
 	void resizeEvent(QResizeEvent *event) override;
