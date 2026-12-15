@@ -6,8 +6,8 @@
 
 ChatterGram is for licensed amateur radio operators. Downloads are on the
 [Releases page](https://github.com/w8msc/chattergram/releases). These
-instructions are for using the app; to build it yourself, start with "Get the source first" in the
-[README](README.md).
+instructions are for using the app; to build it yourself, see
+[BUILD.md](BUILD.md).
 
 - [Android](#android)
 - [Linux](#linux)

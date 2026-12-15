@@ -2,7 +2,7 @@
 # Builds the Linux desktop app as an AppImage (one file that runs on most
 # distributions, Qt included): build-linux/ChatterGram-<version>-x86_64.AppImage
 #
-#   tools/build-appimage.sh            build here (needs Qt 6.4+, see README)
+#   tools/build-appimage.sh            build here (needs Qt 6.4+, see BUILD.md)
 #   tools/build-appimage.sh --docker   build inside Debian 12 (needs Docker)
 #
 # Build on the oldest system to support: an AppImage needs a glibc at least

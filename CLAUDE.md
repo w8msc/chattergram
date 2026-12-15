@@ -1,8 +1,9 @@
 # ChatterGram: notes for Claude Code
 
 Text messages over audio for **amateur radio (ham) only**, over-the-air
-compatible with Rattlegram. The README explains features, building and
-layout; this file holds the conventions to follow on every machine.
+compatible with Rattlegram. The README explains features and layout,
+BUILD.md building and INSTALL.md installing; this file holds the
+conventions to follow on every machine.
 
 ## Layout in one breath
 
@@ -111,7 +112,7 @@ packages): guard newer APIs with `QT_VERSION_CHECK`.
   `tools/build-android.sh install`.
 - **macOS:** the desktop app builds as `build/app/ChatterGram.app` (Homebrew
   Qt: `-DCMAKE_PREFIX_PATH=$(brew --prefix qt)`). The iOS app (in progress,
-  `mobile/ios/`) builds with `tools/build-ios.sh` (README, "iOS"); the
+  `mobile/ios/`) builds with `tools/build-ios.sh` (BUILD.md, "iOS"); the
   simulator is an iPhone 18 Pro. On iOS the C++ is linked statically into
   the app (`tools/build-ios-native.sh`, run from the Xcode build phase) and
   loaded with `DynamicLibrary.process()`; `AppDelegate.swift` owns the
