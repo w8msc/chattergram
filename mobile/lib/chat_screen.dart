@@ -36,6 +36,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _compose.text = state.demoDraft;
     _compose.addListener(() => setState(() {}));
     // First start: station details are needed before anything can be sent.
     if (!state.settings.stationComplete) {

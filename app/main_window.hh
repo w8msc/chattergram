@@ -47,6 +47,10 @@ public:
 
 	~MainWindow() override;
 
+	// Fills in the sample conversation of core/demo (--demo, for
+	// screenshots). Call after the demo settings are in place.
+	void loadDemo();
+
 signals:
 	void configureInput(const chattergram::AudioSettings &input);
 
@@ -207,6 +211,7 @@ private:
 	QTimer *alert_timer = nullptr;
 	bool alert_skip_noted = false;
 	QString missing_input;  // selected input device not connected, empty = fine
+	bool demo = false;  // --demo: decoded signals are not added to the messages
 };
 
 }

@@ -22,6 +22,7 @@ through locked queues.
 #include "audio_engine.hh"
 #include "band_plans.hh"
 #include "call_alert.hh"
+#include "demo.hh"
 #include "modem.hh"
 #include "operator_notice.hh"
 
@@ -373,6 +374,32 @@ int32_t cg_operator_notice(int32_t part, char *out, int32_t size) {
 			text += (text.empty() ? "" : "\n") + p;
 		break;
 	case 3: text = n.closing; break;
+	default: break;
+	}
+	if (out && size > 0)
+		copy_text(out, size_t(size), text);
+	return int32_t(text.size());
+}
+
+int32_t cg_demo(int32_t part, char *out, int32_t size) {
+	const DemoScene &d = demo_scene();
+	std::string text;
+	switch (part) {
+	case 0: text = d.my_call; break;
+	case 1: text = d.my_grid; break;
+	case 2: text = d.band; break;
+	case 3: text = std::to_string(d.freq_mhz); break;
+	case 4: text = d.other_call; break;
+	case 5: text = d.other_grid; break;
+	case 6: text = d.draft; break;
+	case 7:
+		for (const DemoMessage &m : d.messages) {
+			const char *kind = m.kind == DemoMessage::Kind::Received ? "R"
+				: m.kind == DemoMessage::Kind::Sent ? "S" : "I";
+			text += (text.empty() ? "" : "\n") + std::string(kind) + '\t' + m.call + '\t' + m.info + '\t' +
+				m.text + '\t' + std::to_string(m.seconds_ago);
+		}
+		break;
 	default: break;
 	}
 	if (out && size > 0)

@@ -213,7 +213,12 @@ class _Lib {
           .lookupFunction<
             Int32 Function(Pointer<Utf8>),
             int Function(Pointer<Utf8>)
-          >('cg_is_cq_call');
+          >('cg_is_cq_call'),
+      demo = l
+          .lookupFunction<
+            Int32 Function(Int32, Pointer<Uint8>, Int32),
+            int Function(int, Pointer<Uint8>, int)
+          >('cg_demo');
 
   final int Function(int, Pointer<Utf8>, Pointer<Utf8>) start;
   final void Function() stop;
@@ -252,6 +257,7 @@ class _Lib {
   final int Function(int, Pointer<_CgPreset>, int) bandPresets;
   final int Function(int, Pointer<Uint8>, int) operatorNotice;
   final int Function() operatorNoticeVersion;
+  final int Function(int, Pointer<Uint8>, int) demo;
 }
 
 final class _CgPreset extends Struct {
@@ -291,6 +297,40 @@ class OperatorNotice {
   final String intro;
   final List<String> points;
   final String closing;
+}
+
+/// The sample station and conversation for screenshots, from the desktop
+/// app's core so both show the same QSO.
+class DemoScene {
+  const DemoScene({
+    required this.myCall,
+    required this.myGrid,
+    required this.band,
+    required this.freqMhz,
+    required this.otherCall,
+    required this.otherGrid,
+    required this.draft,
+    required this.messages,
+  });
+
+  final String myCall;
+  final String myGrid;
+  final String band; // ADIF band, e.g. "2m"
+  final double freqMhz;
+  final String otherCall;
+  final String otherGrid;
+  final String draft; // left in the transmit field
+  final List<DemoMessage> messages; // oldest first
+}
+
+class DemoMessage {
+  const DemoMessage(this.kind, this.call, this.info, this.text, this.ago);
+
+  final String kind; // R received, S sent, I info
+  final String call;
+  final String info;
+  final String text;
+  final Duration ago;
 }
 
 /// One QSO for the ADIF log (ham), as the desktop app writes it.
@@ -532,6 +572,47 @@ class ModemEngine {
       closing: part(3),
     );
   }();
+
+  /// The screenshot demo (core/demo); see [DemoScene].
+  DemoScene get demoScene {
+    String part(int i) {
+      final size = _lib.demo(i, nullptr, 0) + 1;
+      final out = calloc<Uint8>(size);
+      try {
+        _lib.demo(i, out, size);
+        return out.cast<Utf8>().toDartString();
+      } finally {
+        calloc.free(out);
+      }
+    }
+
+    return DemoScene(
+      myCall: part(0),
+      myGrid: part(1),
+      band: part(2),
+      freqMhz: double.parse(part(3)),
+      otherCall: part(4),
+      otherGrid: part(5),
+      draft: part(6),
+      messages: [
+        for (final line in part(7).split('\n'))
+          if (line.split('\t') case [
+            final kind,
+            final call,
+            final info,
+            final text,
+            final ago,
+          ])
+            DemoMessage(
+              kind,
+              call,
+              info,
+              text,
+              Duration(seconds: int.parse(ago)),
+            ),
+      ],
+    );
+  }
 
   final _presetCache = <bool, List<FrequencyPreset>>{};
 
