@@ -2,7 +2,7 @@
 # Builds the ChatterGram Android app (Flutter, mobile/) and, with "install",
 # puts it on the phone connected over USB (USB debugging on). The version
 # comes from git through tools/version.sh, like the desktop app's. See
-# README, "Android".
+# BUILD.md, "Android".
 #
 #   tools/build-android.sh            # build build-android/ChatterGram-<version>.apk
 #   tools/build-android.sh install    # build and install with adb

@@ -20,6 +20,9 @@ class ChatMessage {
   ChatMessage(this.kind, this.call, this.info, [this.text = ''])
     : time = DateTime.now();
 
+  /// A message from [time], e.g. the screenshot demo's.
+  ChatMessage.at(this.time, this.kind, this.call, this.info, [this.text = '']);
+
   final MessageKind kind;
   final String call;
 
@@ -381,39 +384,45 @@ class AppState extends ChangeNotifier {
     return text;
   }
 
-  /// Sample station and conversation for screenshots; only used in builds
-  /// made with --dart-define=CHATTERGRAM_DEMO=true. Nothing is saved.
+  /// Sample station and conversation for screenshots (core/demo, the same
+  /// as the desktop's --demo); only used in builds made with
+  /// --dart-define=CHATTERGRAM_DEMO=true. Nothing is saved.
   void loadDemo() {
+    demo = true;
+    final d = engine.demoScene;
     settings
-      ..callSign = 'N0CALL'
-      ..grid = 'FN31pr';
-    otherCall = 'DL1ABC';
-    lastMessage = 'N0CALL de DL1ABC: copied you fine at 14:02Z, grid JO62. Name is Ahmet, rig is a handheld and a laptop.';
-    messages.addAll([
-      ChatMessage(
-        MessageKind.sent,
-        'N0CALL',
-        'Transmitted',
-        'CQ CQ CQ de N0CALL N0CALL pse k',
-      ),
-      ChatMessage(MessageKind.info, 'DL1ABC', 'Received a ping from DL1ABC'),
-      ChatMessage(
-        MessageKind.received,
-        'DL1ABC',
-        'Received',
-        'N0CALL de DL1ABC',
-      ),
-      ChatMessage(
-        MessageKind.sent,
-        'N0CALL',
-        'Transmitted',
-        'DL1ABC de N0CALL: copied you fine at 14:01Z, grid FN31. ',
-      ),
-      ChatMessage(MessageKind.received, 'DL1ABC', 'Received', lastMessage),
-      ChatMessage(MessageKind.received, 'G4XYZ', 'Received', 'QRZ? de G4XYZ k'),
-    ]);
+      ..callSign = d.myCall
+      ..grid = d.myGrid
+      ..band = d.band
+      ..freqMhz = d.freqMhz;
+    otherCall = d.otherCall;
+    theirGrid = d.otherGrid;
+    demoDraft = d.draft;
+    final now = DateTime.now();
+    const kinds = {
+      'R': MessageKind.received,
+      'S': MessageKind.sent,
+      'I': MessageKind.info,
+    };
+    for (final m in d.messages) {
+      final time = now.subtract(m.ago);
+      messages.add(
+        ChatMessage.at(time, kinds[m.kind]!, m.call, m.info, m.text),
+      );
+      if (m.kind == 'R' && m.call == d.otherCall) {
+        lastMessage = m.text;
+        qsoStart ??= time.toUtc();
+        qsoEnd = time.toUtc();
+      }
+    }
     notifyListeners();
   }
+
+  /// Text the demo leaves in the transmit field.
+  String demoDraft = '';
+
+  /// Showing the screenshot demo: decoded signals are not added.
+  bool demo = false;
 
   void clearMessages() {
     messages.clear();
@@ -430,6 +439,17 @@ class AppState extends ChangeNotifier {
       if (e.callSign == otherCall) touchQso();
     }
 
+    // The demo shows signals on the waterfall but keeps its sample
+    // conversation: nothing decoded is added.
+    const decoded = {
+      EngineEventType.preambleFail,
+      EngineEventType.sync,
+      EngineEventType.unsupported,
+      EngineEventType.ping,
+      EngineEventType.decodeFailed,
+      EngineEventType.received,
+    };
+    if (demo && decoded.contains(e.type)) return;
     switch (e.type) {
       case EngineEventType.txStarted:
         transmitting = true;

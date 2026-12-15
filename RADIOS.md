@@ -4,202 +4,23 @@ Radios tested with ChatterGram, how to connect them, and recommended settings.
 
 ## Contents
 
-- [Tested radios](#tested-radios)
-  - [Baofeng Mini 5](#baofeng-mini-5)
-  - [Wouxun KG-Q10H](#wouxun-kg-q10h)
-  - [Kenwood TM-V71A](#kenwood-tm-v71a)
-  - [Yaesu FTM-100DR](#yaesu-ftm-100dr)
-  - [Yaesu FT-65R](#yaesu-ft-65r)
 - [Connection methods](#connection-methods)
   - [Air gap](#air-gap)
   - [AIOC](#aioc)
   - [DigiRig](#digirig)
   - [Custom TTL wiring](#custom-ttl-wiring)
   - [Mini-DIN data port](#mini-din-data-port)
+- [Tested radios](#tested-radios)
+  - [Baofeng Mini 5](#baofeng-mini-5)
+  - [Kenwood TM-V71A](#kenwood-tm-v71a)
+  - [Wouxun KG-Q10H](#wouxun-kg-q10h)
+  - [Yaesu FT-65R](#yaesu-ft-65r)
+  - [Yaesu FTM-100DR](#yaesu-ftm-100dr)
 - [K1 connector pinout](#k1-connector-pinout)
   - [Seating the plug fully](#seating-the-plug-fully)
 - [Setting levels](#setting-levels)
 - [Adding a radio](#adding-a-radio)
 - [Sources](#sources)
-
-## Tested radios
-
-✅ works · ❌ tried, does not work · 🚧 work in progress, not reliable yet · – not tested · n/a
-doesn't fit this radio. Only results from real tests go in this table.
-
-> **Right now the only reliable method is the air gap.** The AIOC is a work
-> in progress on every radio: its K1 plug has to be seated exactly (see
-> [Seating the plug fully](#seating-the-plug-fully)), its PTT has not keyed a
-> tested radio usefully, and transmit levels with VOX are still being worked
-> out.
-
-| Radio | Air gap RX | Air gap TX | AIOC | DigiRig | Custom TTL |
-|---|:---:|:---:|:---:|:---:|:---:|
-| [Baofeng Mini 5](#baofeng-mini-5) | ✅ | ✅ | 🚧 TX with VOX | – | – |
-| [Wouxun KG-Q10H](#wouxun-kg-q10h) | – | – | 🚧 VOX only | – | – |
-| [Kenwood TM-V71A](#kenwood-tm-v71a) | – | – | n/a | – | n/a |
-| [Yaesu FTM-100DR](#yaesu-ftm-100dr) | – | – | n/a | – | n/a |
-| [Yaesu FT-65R](#yaesu-ft-65r) | – | – | n/a | – | n/a |
-
-### Baofeng Mini 5
-
-- Connector: K1 (recessed socket)
-- AIOC: 🚧 work in progress; use the air gap
-- Tested with: ChatterGram 0.1.34-dev, desktop (macOS), 2026-12-08;
-  ChatterGram 0.1.40, desktop (Linux Mint 22, PipeWire), 2026-12-11
-
-| Connection | RX | TX | PTT method | Notes |
-|---|:---:|:---:|---|---|
-| Air gap | ✅ | ✅ | By hand / VOX | |
-| AIOC | ✅ | ✅ | VOX | Works with VOX at 1 and the AIOC output at 80% (Linux, below) |
-| AIOC | – | ❌ | CM108 | The radio keys (LED red), but the other radio hears nothing |
-
-With the AIOC, use the radio's VOX: set ChatterGram's PTT method to **None
-(use the radio's VOX)** and turn VOX on in the radio. The recessed socket may
-keep the AIOC from seating fully (see Digirig's forum, "UV-5R Mini Cable
-Fit", and [Seating the plug fully](#seating-the-plug-fully)); the CM108 result
-above (keys, but no audio) is what a partly seated plug looks like.
-
-**Transmit level for VOX.** On Linux (2026-12-11), with the AIOC output set in
-the system's sound settings (PipeWire sink "All-In-One-Cable Mono") and the
-AIOC's own mixer ("AIOC Audio Out Volume") at 100% throughout:
-
-| Radio VOX | AIOC output | Result |
-|---|---|---|
-| 5 | 40% (−23.9 dB) | Does not key |
-| 5 | 75% (−7.5 dB) | Does not key |
-| 5 | 100% (0 dB) | Keys, but the receiving radio gets decode errors (overdriven) |
-| **1** | **80% (−5.8 dB)** | **Keys and decodes** |
-
-VOX level 1 is the most sensitive setting on this radio, which lets the
-output stay below the level that overdrives it. Receive worked at every
-level. The AIOC guide suggests 30–50% output with hardware PTT; with VOX the
-radio needs more to key.
-
-| Setting | Value |
-|---|---|
-| VOX level | **1** (most sensitive) |
-| PTT method | None (VOX) |
-| Output level (Linux, AIOC) | **80%** (100% overdrives; 75% and below don't key at VOX 5) |
-| Leading noise | Default (1 second) |
-| SQL | TODO |
-| Roger beep | TODO |
-
-### Wouxun KG-Q10H
-
-- Connector: K1
-- AIOC: 🚧 work in progress; use the air gap. On 2026-12-11 (Android) VOX
-  keyed the radio only with the AIOC pressed in hard and the phone's media
-  volume near full; at 12 of 15 it no longer keyed with VOX at 5
-- Tested with: ChatterGram 0.1.34-dev, desktop (macOS), 2026-12-08
-
-| Connection | RX | TX | PTT method | Notes |
-|---|:---:|:---:|---|---|
-| AIOC | ✅ | ✅ | VOX | Received messages decode. Transmit works with the radio's VOX |
-| AIOC | – | ❌ | CM108 | The AIOC's LED shows PTT on, but the radio does not key |
-
-The AIOC fits this radio's socket very tightly: on 2026-12-11 (Android, AIOC
-selected under Settings → Audio) transmit worked only while the AIOC was
-pressed hard against the radio; receive worked without. See [Seating the plug
-fully](#seating-the-plug-fully).
-
-Until then, use the radio's VOX: set ChatterGram's PTT method to **None (use
-the radio's VOX)** and turn VOX on in the radio. The CM108 PTT failure above
-may have the same cause (PTT is on the 3.5 mm plug) and needs a retest with
-the AIOC fully seated. Digirig lists the KG-Q10H as compatible only with
-Digirig Mobile 1.6 or later, which may also point to a fit or wiring
-difference.
-
-| Setting | Value |
-|---|---|
-| VOX level | 5 (works) |
-| PTT method | None (VOX) |
-| Leading noise | Default (1 second) |
-| SQL | TODO |
-| Roger beep | TODO |
-
-### Kenwood TM-V71A
-
-> **Untested.** Nothing below has been tried with ChatterGram yet; it is the
-> expected setup.
-
-- Connector: 6-pin mini-DIN DATA jack on the rear (see
-  [Mini-DIN data port](#mini-din-data-port)). The AIOC does not fit.
-- Interface: Digirig Mobile with its mini-DIN data cable (PTT: serial RTS),
-  or a SignaLink USB (PTT: None, it keys the radio itself), or a CM108
-  interface with a mini-DIN cable (PTT: CM108).
-- Mobile radio: start on low power.
-
-| Connection | RX | TX | PTT method | Notes |
-|---|:---:|:---:|---|---|
-| DigiRig (mini-DIN) | – | – | RTS | |
-| SignaLink USB (mini-DIN) | – | – | None (interface's VOX) | |
-| CM108 interface (mini-DIN) | – | – | CM108 | |
-
-| Setting | Value |
-|---|---|
-| Data band (menu) | The band (A or B) tuned to the ChatterGram frequency |
-| Data speed (menu) | 1200 |
-| Roger beep, tones | Off |
-| Key-up delay / tail | 200 ms / 100 ms to start |
-| Computer volume | Start low; the data input expects a small signal |
-
-### Yaesu FTM-100DR
-
-> **Untested.** Nothing below has been tried with ChatterGram yet; it is the
-> expected setup.
-
-- Connector: 6-pin mini-DIN DATA jack on the rear (see
-  [Mini-DIN data port](#mini-din-data-port); check the pin table in the
-  FTM-100DR manual). The AIOC does not fit.
-- Interface: as for the [Kenwood TM-V71A](#kenwood-tm-v71a): Digirig Mobile
-  (PTT: serial RTS), SignaLink USB (PTT: None) or a CM108 interface (PTT:
-  CM108), each with a mini-DIN data cable.
-- Mobile radio: start on low power.
-
-| Connection | RX | TX | PTT method | Notes |
-|---|:---:|:---:|---|---|
-| DigiRig (mini-DIN) | – | – | RTS | |
-| SignaLink USB (mini-DIN) | – | – | None (interface's VOX) | |
-| CM108 interface (mini-DIN) | – | – | CM108 | |
-
-| Setting | Value |
-|---|---|
-| APRS modem (Set-up menu) | **Off**: needed before a sound-card interface works through the DATA jack |
-| Mode | Analog **FM**, not C4FM digital; automatic mode select (AMS) off |
-| Data band | The band tuned to the ChatterGram frequency |
-| Data speed | 1200 (factory default on related Yaesu models) |
-| Roger beep, tones | Off |
-| Key-up delay / tail | 200 ms / 100 ms to start |
-| Computer volume | Start low: Yaesu data inputs expect a very small signal at 1200 |
-
-### Yaesu FT-65R
-
-> **Untested.** Nothing below has been tried with ChatterGram yet; it is the
-> expected setup.
-
-- Connector: Yaesu speaker-mic jack, a 3.5 mm + 2.5 mm pair with 7.5 mm
-  spacing and Yaesu's own wiring. It is **not K1**: the AIOC and K1 cables
-  don't fit. No official pinout found.
-- Interface: Digirig Mobile with Digirig's FT-65R cable (also for FT-25R,
-  FT-4XR, FT-4VR). PTT: **Serial port, RTS line**.
-- Known problem: on some units the Digirig cable passes audio but doesn't
-  key the radio (reported with Japanese-made FT-65s, older cables, and a
-  2.5 mm plug tip that doesn't reach the contact). Users fall back to the
-  radio's **VOX** with ChatterGram's PTT method set to **None**.
-
-| Connection | RX | TX | PTT method | Notes |
-|---|:---:|:---:|---|---|
-| Air gap | – | – | By hand / VOX | |
-| DigiRig (FT-65R cable) | – | – | RTS | VOX if RTS doesn't key it |
-
-| Setting | Value |
-|---|---|
-| Mode | Analog FM |
-| VOX | Off with RTS PTT; on (try level 5) as the fallback |
-| Roger beep | Off |
-| Key-up delay / tail | 200 ms / 100 ms to start |
-| Computer volume | Start low |
 
 ## Connection methods
 
@@ -375,6 +196,185 @@ leaves the microphone alone, so it is the cleanest connection.
 - Choose the band the DATA jack uses in the radio's menu.
 - Keying through PKS usually mutes the microphone while transmitting.
 
+## Tested radios
+
+✅ works · ❌ tried, does not work · 🚧 work in progress, not reliable yet · – not tested · n/a
+doesn't fit this radio. Only results from real tests go in this table.
+
+> **Right now the only reliable method is the air gap.** The AIOC is a work
+> in progress on every radio: its K1 plug has to be seated exactly (see
+> [Seating the plug fully](#seating-the-plug-fully)), its PTT has not keyed a
+> tested radio usefully, and transmit levels with VOX are still being worked
+> out.
+
+| Radio | Air gap RX | Air gap TX | AIOC | DigiRig | Custom TTL |
+|---|:---:|:---:|:---:|:---:|:---:|
+| [Baofeng Mini 5](#baofeng-mini-5) | ✅ | ✅ | 🚧 TX with VOX | – | – |
+| [Kenwood TM-V71A](#kenwood-tm-v71a) | – | – | n/a | – | n/a |
+| [Wouxun KG-Q10H](#wouxun-kg-q10h) | – | – | 🚧 VOX only | – | – |
+| [Yaesu FT-65R](#yaesu-ft-65r) | – | – | n/a | – | n/a |
+| [Yaesu FTM-100DR](#yaesu-ftm-100dr) | – | – | n/a | – | n/a |
+
+### Baofeng Mini 5
+
+- Connector: K1 (recessed socket)
+- AIOC: 🚧 work in progress; use the air gap
+- Tested with: ChatterGram 0.1.34-dev, desktop (macOS), 2026-12-08;
+  ChatterGram 0.1.40, desktop (Linux Mint 22, PipeWire), 2026-12-11
+
+| Connection | RX | TX | PTT method | Notes |
+|---|:---:|:---:|---|---|
+| Air gap | ✅ | ✅ | By hand / VOX | |
+| AIOC | ✅ | ✅ | VOX | Works with VOX at 1 and the AIOC output at 80% (Linux, below) |
+| AIOC | – | ❌ | CM108 | The radio keys (LED red), but the other radio hears nothing |
+
+With the AIOC, use the radio's VOX: set ChatterGram's PTT method to **None
+(use the radio's VOX)** and turn VOX on in the radio. The recessed socket may
+keep the AIOC from seating fully (see Digirig's forum, "UV-5R Mini Cable
+Fit", and [Seating the plug fully](#seating-the-plug-fully)); the CM108 result
+above (keys, but no audio) is what a partly seated plug looks like.
+
+**Transmit level for VOX.** On Linux (2026-12-11), with the AIOC output set in
+the system's sound settings (PipeWire sink "All-In-One-Cable Mono") and the
+AIOC's own mixer ("AIOC Audio Out Volume") at 100% throughout:
+
+| Radio VOX | AIOC output | Result |
+|---|---|---|
+| 5 | 40% (−23.9 dB) | Does not key |
+| 5 | 75% (−7.5 dB) | Does not key |
+| 5 | 100% (0 dB) | Keys, but the receiving radio gets decode errors (overdriven) |
+| **1** | **80% (−5.8 dB)** | **Keys and decodes** |
+
+VOX level 1 is the most sensitive setting on this radio, which lets the
+output stay below the level that overdrives it. Receive worked at every
+level. The AIOC guide suggests 30–50% output with hardware PTT; with VOX the
+radio needs more to key.
+
+| Setting | Value |
+|---|---|
+| VOX level | **1** (most sensitive) |
+| PTT method | None (VOX) |
+| Output level (Linux, AIOC) | **80%** (100% overdrives; 75% and below don't key at VOX 5) |
+| Leading noise | Default (1 second) |
+| SQL | TODO |
+| Roger beep | TODO |
+
+### Kenwood TM-V71A
+
+> **Untested.** Nothing below has been tried with ChatterGram yet; it is the
+> expected setup.
+
+- Connector: 6-pin mini-DIN DATA jack on the rear (see
+  [Mini-DIN data port](#mini-din-data-port)). The AIOC does not fit.
+- Interface: Digirig Mobile with its mini-DIN data cable (PTT: serial RTS),
+  or a SignaLink USB (PTT: None, it keys the radio itself), or a CM108
+  interface with a mini-DIN cable (PTT: CM108).
+- Mobile radio: start on low power.
+
+| Connection | RX | TX | PTT method | Notes |
+|---|:---:|:---:|---|---|
+| DigiRig (mini-DIN) | – | – | RTS | |
+| SignaLink USB (mini-DIN) | – | – | None (interface's VOX) | |
+| CM108 interface (mini-DIN) | – | – | CM108 | |
+
+| Setting | Value |
+|---|---|
+| Data band (menu) | The band (A or B) tuned to the ChatterGram frequency |
+| Data speed (menu) | 1200 |
+| Roger beep, tones | Off |
+| Key-up delay / tail | 200 ms / 100 ms to start |
+| Computer volume | Start low; the data input expects a small signal |
+
+### Wouxun KG-Q10H
+
+- Connector: K1
+- AIOC: 🚧 work in progress; use the air gap. On 2026-12-11 (Android) VOX
+  keyed the radio only with the AIOC pressed in hard and the phone's media
+  volume near full; at 12 of 15 it no longer keyed with VOX at 5
+- Tested with: ChatterGram 0.1.34-dev, desktop (macOS), 2026-12-08
+
+| Connection | RX | TX | PTT method | Notes |
+|---|:---:|:---:|---|---|
+| AIOC | ✅ | ✅ | VOX | Received messages decode. Transmit works with the radio's VOX |
+| AIOC | – | ❌ | CM108 | The AIOC's LED shows PTT on, but the radio does not key |
+
+The AIOC fits this radio's socket very tightly: on 2026-12-11 (Android, AIOC
+selected under Settings → Audio) transmit worked only while the AIOC was
+pressed hard against the radio; receive worked without. See [Seating the plug
+fully](#seating-the-plug-fully).
+
+Until then, use the radio's VOX: set ChatterGram's PTT method to **None (use
+the radio's VOX)** and turn VOX on in the radio. The CM108 PTT failure above
+may have the same cause (PTT is on the 3.5 mm plug) and needs a retest with
+the AIOC fully seated. Digirig lists the KG-Q10H as compatible only with
+Digirig Mobile 1.6 or later, which may also point to a fit or wiring
+difference.
+
+| Setting | Value |
+|---|---|
+| VOX level | 5 (works) |
+| PTT method | None (VOX) |
+| Leading noise | Default (1 second) |
+| SQL | TODO |
+| Roger beep | TODO |
+
+### Yaesu FT-65R
+
+> **Untested.** Nothing below has been tried with ChatterGram yet; it is the
+> expected setup.
+
+- Connector: Yaesu speaker-mic jack, a 3.5 mm + 2.5 mm pair with 7.5 mm
+  spacing and Yaesu's own wiring. It is **not K1**: the AIOC and K1 cables
+  don't fit. No official pinout found.
+- Interface: Digirig Mobile with Digirig's FT-65R cable (also for FT-25R,
+  FT-4XR, FT-4VR). PTT: **Serial port, RTS line**.
+- Known problem: on some units the Digirig cable passes audio but doesn't
+  key the radio (reported with Japanese-made FT-65s, older cables, and a
+  2.5 mm plug tip that doesn't reach the contact). Users fall back to the
+  radio's **VOX** with ChatterGram's PTT method set to **None**.
+
+| Connection | RX | TX | PTT method | Notes |
+|---|:---:|:---:|---|---|
+| Air gap | – | – | By hand / VOX | |
+| DigiRig (FT-65R cable) | – | – | RTS | VOX if RTS doesn't key it |
+
+| Setting | Value |
+|---|---|
+| Mode | Analog FM |
+| VOX | Off with RTS PTT; on (try level 5) as the fallback |
+| Roger beep | Off |
+| Key-up delay / tail | 200 ms / 100 ms to start |
+| Computer volume | Start low |
+
+### Yaesu FTM-100DR
+
+> **Untested.** Nothing below has been tried with ChatterGram yet; it is the
+> expected setup.
+
+- Connector: 6-pin mini-DIN DATA jack on the rear (see
+  [Mini-DIN data port](#mini-din-data-port); check the pin table in the
+  FTM-100DR manual). The AIOC does not fit.
+- Interface: as for the [Kenwood TM-V71A](#kenwood-tm-v71a): Digirig Mobile
+  (PTT: serial RTS), SignaLink USB (PTT: None) or a CM108 interface (PTT:
+  CM108), each with a mini-DIN data cable.
+- Mobile radio: start on low power.
+
+| Connection | RX | TX | PTT method | Notes |
+|---|:---:|:---:|---|---|
+| DigiRig (mini-DIN) | – | – | RTS | |
+| SignaLink USB (mini-DIN) | – | – | None (interface's VOX) | |
+| CM108 interface (mini-DIN) | – | – | CM108 | |
+
+| Setting | Value |
+|---|---|
+| APRS modem (Set-up menu) | **Off**: needed before a sound-card interface works through the DATA jack |
+| Mode | Analog **FM**, not C4FM digital; automatic mode select (AMS) off |
+| Data band | The band tuned to the ChatterGram frequency |
+| Data speed | 1200 (factory default on related Yaesu models) |
+| Roger beep, tones | Off |
+| Key-up delay / tail | 200 ms / 100 ms to start |
+| Computer volume | Start low: Yaesu data inputs expect a very small signal at 1200 |
+
 ## K1 connector pinout
 
 The two-pin Kenwood-style plug used by most Baofeng handhelds. Other makers use
@@ -427,7 +427,8 @@ Starting points, to be adjusted per radio:
 ## Adding a radio
 
 Add a row to [Tested radios](#tested-radios) and a line to
-[Contents](#contents), then copy this section and fill it in:
+[Contents](#contents), then copy this section and fill it in. Keep radios in
+alphabetical order by manufacturer, then by model, in all three places.
 
     ### Maker Model
 

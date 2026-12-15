@@ -152,6 +152,14 @@ CG_EXPORT void cg_call_alert_stop(void);
 // is_cq_call() in core/adif.hh.
 CG_EXPORT int32_t cg_is_cq_call(const char *text);
 
+// The sample station and conversation for screenshots (core/demo), the
+// same as the desktop's --demo. Parts: 0 my call, 1 my grid, 2 band,
+// 3 frequency in MHz, 4 other call, 5 other grid, 6 draft, 7 messages: one
+// per line, oldest first, as kind (R, S or I), call, info, text and seconds
+// ago separated by tabs. Copies the part into `out` and returns its length
+// (without the NUL).
+CG_EXPORT int32_t cg_demo(int32_t part, char *out, int32_t size);
+
 #ifdef __cplusplus
 }
 #endif

@@ -104,6 +104,27 @@ void main() {
     }
   }, skip: missing ? 'build $path first' : false);
 
+  test('screenshot demo comes from the shared core', () {
+    final engine = ModemEngine(library: DynamicLibrary.open(path));
+    final d = engine.demoScene;
+    expect(d.myCall, 'N0CALL');
+    expect(d.otherCall, 'W1TEST');
+    expect(d.band, '2m');
+    expect(d.freqMhz, closeTo(145.53, 1e-9));
+    expect(d.draft, isNotEmpty);
+    expect(d.messages.length, 6);
+    expect(d.messages.first.kind, 'S');
+    expect(d.messages.first.text, startsWith('CQ CQ CQ de N0CALL'));
+    expect(d.messages[1].kind, 'I');
+    expect(d.messages[1].text, isEmpty);
+    expect(d.messages.last.call, 'K9DEMO');
+    expect(
+      d.messages.first.ago,
+      greaterThan(d.messages.last.ago),
+      reason: 'oldest first',
+    );
+  }, skip: missing ? 'build $path first' : false);
+
   test('grid square from a received message (shared core)', () {
     final engine = ModemEngine(library: DynamicLibrary.open(path));
     expect(

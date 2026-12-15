@@ -43,6 +43,7 @@ Main window: receive pane, transmit pane, macro buttons and waterfall
 #include "adif.hh"
 #include "band_plans.hh"
 #include "call_alert.hh"
+#include "demo.hh"
 
 #include "appearance.hh"
 #include "macro_dialog.hh"
@@ -995,6 +996,41 @@ void MainWindow::clearQso() {
 	qso_comment->clear();
 }
 
+void MainWindow::loadDemo() {
+	demo = true;
+	const DemoScene &d = demo_scene();
+	const QDateTime now = QDateTime::currentDateTimeUtc();
+	const QString other = QString::fromStdString(d.other_call);
+	QDateTime first, latest; // the exchange with the other station
+	for (const DemoMessage &m : d.messages) {
+		LogEntry e;
+		e.time = now.addSecs(-m.seconds_ago);
+		e.kind = m.kind == DemoMessage::Kind::Received ? LogEntry::Kind::Received
+			: m.kind == DemoMessage::Kind::Sent ? LogEntry::Kind::Sent
+			: LogEntry::Kind::Info;
+		e.call = QString::fromStdString(m.call);
+		e.info = QString::fromStdString(m.info);
+		e.text = QString::fromStdString(m.text);
+		entries.append(e);
+		rx->append(e);
+		if (e.kind == LogEntry::Kind::Received && e.call == other) {
+			last_message = e.text;
+			if (!first.isValid())
+				first = e.time;
+			latest = e.time;
+		}
+	}
+	other_call->setText(other);
+	if (first.isValid()) {
+		qso_date->setText(first.date().toString("yyyy-MM-dd"));
+		qso_start->setText(first.time().toString("HH:mm:ss"));
+		qso_end->setText(latest.time().toString("HH:mm:ss"));
+	}
+	qso_grid->setText(QString::fromStdString(d.other_grid));
+	tx->setPlainText(QString::fromStdString(d.draft));
+	updateBudget();
+}
+
 void MainWindow::logQso() {
 	auto fail = [this](QLineEdit *field, const QString &why) {
 		setStatus(why, true);
@@ -1079,6 +1115,10 @@ void MainWindow::onEvent(const Event &ev) {
 		if (call == other_call->text().trimmed())
 			touchQso();
 	};
+	// The demo shows signals on the waterfall but keeps its sample
+	// conversation: nothing decoded is added.
+	if (demo)
+		return;
 	switch (ev.type) {
 		case Event::Type::PreambleFail:
 			setStatus(tr("Preamble failure"), true);
