@@ -39,8 +39,11 @@ modem, so the two can talk to each other. On top of that it adds:
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/linux.png" alt="ChatterGram main window on Linux" width="560"><br>Linux</td>
-    <td align="center"><img src="docs/screenshots/android.png" alt="ChatterGram on Android" width="220"><br>Android</td>
+    <td align="center"><img src="docs/screenshots/linux.png" alt="ChatterGram main window on Linux" width="400"><br>Linux</td>
+    <td align="center"><img src="docs/screenshots/macos.png" alt="ChatterGram main window on macOS" width="400"><br>macOS</td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/screenshots/android.png" alt="ChatterGram on Android" width="220"><br>Android</td>
   </tr>
 </table>
 
