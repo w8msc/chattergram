@@ -3,6 +3,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
+import 'fixed_width.dart';
 import 'macros.dart';
 
 class MacrosScreen extends StatefulWidget {
@@ -170,6 +171,7 @@ class _MacroEditorState extends State<_MacroEditor> {
               controller: _text,
               minLines: 2,
               maxLines: 5,
+              style: fixedWidth(Theme.of(context).textTheme.bodyLarge),
               decoration: const InputDecoration(
                 labelText: 'Text',
                 border: OutlineInputBorder(),

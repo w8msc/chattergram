@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'app_state.dart';
+import 'fixed_width.dart';
 import 'macros_screen.dart';
 import 'notice_screen.dart';
 import 'qso_sheet.dart';
@@ -404,23 +405,34 @@ class _ChatScreenState extends State<ChatScreen> {
         final onClear = state.messages.isEmpty ? null : _confirmClear;
         return Scaffold(
           appBar: AppBar(
-            // Tapping the title opens the station settings.
-            title: InkWell(
-              onTap: _openSettings,
-              borderRadius: BorderRadius.circular(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('ChatterGram'),
-                  Text(
-                    landscape && state.status.isNotEmpty
-                        ? '$station · ${state.status}'
-                        : station,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: locked ? scheme.error : null),
-                  ),
-                ],
+            // Tapping the title opens the station settings. On its side the
+            // other station, band and QSO log share the top bar with it.
+            title: _withOtherStation(
+              landscape,
+              InkWell(
+                onTap: _openSettings,
+                borderRadius: BorderRadius.circular(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('ChatterGram'),
+                    Text(
+                      landscape && state.status.isNotEmpty
+                          ? '$station · ${state.status}'
+                          : station,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: locked ? scheme.error : null),
+                    ),
+                  ],
+                ),
+              ),
+              _OtherStationBar(
+                state: state,
+                inTopBar: true,
+                onEdit: _editOtherCall,
+                onBand: _pickBand,
+                onLog: _logQso,
               ),
             ),
             actions: [
@@ -504,12 +516,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 // Shown or hidden with the button in the top bar.
                 if (state.settings.showWaterfall)
                   SizedBox(height: 88, child: Waterfall(engine: state.engine)),
-                _OtherStationBar(
-                  state: state,
-                  onEdit: _editOtherCall,
-                  onBand: _pickBand,
-                  onLog: _logQso,
-                ),
+                if (!landscape)
+                  _OtherStationBar(
+                    state: state,
+                    onEdit: _editOtherCall,
+                    onBand: _pickBand,
+                    onLog: _logQso,
+                  ),
                 Expanded(
                   child: _MessageList(
                     state: state,
@@ -579,6 +592,18 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
+/// [title], with [station] beside it when [beside] (landscape).
+Widget _withOtherStation(bool beside, Widget title, Widget station) {
+  if (!beside) return title;
+  return Row(
+    children: [
+      Flexible(flex: 2, child: title),
+      const SizedBox(width: 16),
+      Expanded(flex: 3, child: station),
+    ],
+  );
+}
+
 /// "2m · 145.530 ▾", "2m ▾" or "Band ▾".
 String _bandLabel(AppState state) {
   final s = state.settings;
@@ -637,9 +662,11 @@ class _OtherStationBar extends StatelessWidget {
     required this.onEdit,
     required this.onBand,
     required this.onLog,
+    this.inTopBar = false,
   });
 
   final AppState state;
+  final bool inTopBar;
   final VoidCallback onEdit;
   final VoidCallback onBand;
   final VoidCallback onLog;
@@ -647,12 +674,24 @@ class _OtherStationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final has = state.otherCall.isNotEmpty;
+    // In the top bar: a rounded box in the body text size (the title's
+    // larger text style would otherwise apply).
+    final shape = inTopBar
+        ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))
+        : null;
+    final textStyle = inTopBar
+        ? Theme.of(context).textTheme.bodyMedium
+        : const TextStyle();
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,
+      shape: shape,
+      clipBehavior: inTopBar ? Clip.antiAlias : Clip.none,
       child: InkWell(
         onTap: onEdit,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: inTopBar
+              ? const EdgeInsets.symmetric(horizontal: 8)
+              : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
               const Icon(Icons.person_outline, size: 20),
@@ -663,7 +702,11 @@ class _OtherStationBar extends StatelessWidget {
                       ? 'Working ${state.otherCall}'
                       // Short: the band and Log buttons share the row.
                       : 'No other station',
-                  style: TextStyle(fontWeight: has ? FontWeight.bold : null),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textStyle?.copyWith(
+                    fontWeight: has ? FontWeight.bold : null,
+                  ),
                 ),
               ),
               if (has)
@@ -835,7 +878,7 @@ class _Bubble extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       m.text.isEmpty ? m.info : m.text,
-                      style: text.bodyLarge?.copyWith(color: fg),
+                      style: fixedWidth(text.bodyLarge?.copyWith(color: fg)),
                     ),
                   ],
                 ),
@@ -934,6 +977,7 @@ class _ComposeBar extends StatelessWidget {
               focusNode: focus,
               minLines: 1,
               maxLines: 5,
+              style: fixedWidth(Theme.of(context).textTheme.bodyLarge),
               textCapitalization: TextCapitalization.sentences,
               keyboardType: TextInputType.multiline,
               decoration: InputDecoration(
