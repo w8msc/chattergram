@@ -76,7 +76,7 @@ int main() {
 
 	for (const char *t : {"CQ CQ CQ de W8MSC W8MSC pse k", "cq dx", "  CQ", "CQ,CQ de N0CALL"})
 		CHECK(is_cq_call(t), "not a CQ: '%s'", t);
-	for (const char *t : {"W8MSC de N8SL CQ?", "CQD", "QCQ", "CQ_X", "CQ\xc3\xa9", "C", "", "N8SL de W8MSC: thanks, 73!"})
+	for (const char *t : {"W8MSC de W1TEST CQ?", "CQD", "QCQ", "CQ_X", "CQ\xc3\xa9", "C", "", "W1TEST de W8MSC: thanks, 73!"})
 		CHECK(!is_cq_call(t), "taken as a CQ: '%s'", t);
 
 	AdifRecord r;

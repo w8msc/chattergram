@@ -24,15 +24,15 @@ void main() {
   test('choosing a caller starts the QSO now, in UTC', () async {
     final state = AppState(Settings(), _NoEngine());
     final before = DateTime.now().toUtc().subtract(const Duration(seconds: 1));
-    state.selectCaller('n8sl');
-    expect(state.otherCall, 'N8SL');
+    state.selectCaller('w1test');
+    expect(state.otherCall, 'W1TEST');
     final start = state.qsoStart!;
     expect(start.isUtc, isTrue);
     expect(start.isAfter(before), isTrue);
 
     // The same caller again keeps the start; a new one restarts it.
     state.qsoStart = DateTime.utc(2026, 1, 1, 12);
-    state.selectCaller('N8SL');
+    state.selectCaller('W1TEST');
     expect(state.qsoStart, DateTime.utc(2026, 1, 1, 12));
     state.selectCaller('K1ABC');
     expect(state.otherCall, 'K1ABC');

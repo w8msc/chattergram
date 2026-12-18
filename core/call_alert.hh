@@ -12,7 +12,7 @@ operator's own call sign. Shared by the desktop and Android apps.
 namespace chattergram {
 
 // True if `text` names `call` as a whole word, ignoring case: "W8MSC de
-// N8SL", "w8msc: 73", and the portable, mobile and prefixed forms
+// W1TEST", "w8msc: 73", and the portable, mobile and prefixed forms
 // "W8MSC/P", "W8MSC/M", "VE3/W8MSC". "KW8MSC" or "W8MSCX" don't count.
 // An empty call never matches.
 bool message_names_call(std::string_view text, std::string_view call);

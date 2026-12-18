@@ -5,3 +5,6 @@ build*/
 *.keystore
 *.jks
 key.properties
+
+# Private notes kept out of the repo.
+chattergram-fcc-review.md
