@@ -171,8 +171,6 @@ You need:
 - A **Mac**. This can't be done on Windows or Linux.
 - An iPhone with **iOS 15 or newer** and a USB cable that carries data.
 - An Apple ID; a free one is enough.
-- A GitHub account with access to the repository, which is private: accept
-  the invitation GitHub emailed you, or ask the owner for one.
 - About an hour the first time, mostly downloads, and plenty of free disk
   space (Xcode and its iOS files take tens of GB).
 
@@ -194,7 +192,7 @@ team.
    include **iOS**.
 2. Install **Homebrew** (https://brew.sh), then in Terminal:
 
-       brew install cmake gh
+       brew install cmake
        brew install --cask flutter
 
    If you already have Flutter, it must be **3.50 or newer**: check with
@@ -212,11 +210,7 @@ team.
 
 ### 2. Get the source (once)
 
-The repository is private, so sign in to GitHub first (`gh auth login`:
-choose GitHub.com, HTTPS and the web browser):
-
-    gh auth login
-    gh repo clone w8msc/chattergram
+    git clone https://github.com/w8msc/chattergram.git
     cd chattergram
 
 Use the `main` branch, which is what you get. The older `ios` branch has been
