@@ -441,10 +441,12 @@ void MainWindow::createMenus() {
 	help->addAction(tr("Operator &Responsibility…"), this, [this] {
 		NoticeDialog(NoticeDialog::Mode::Review, this).exec();
 	});
+	// Keep both About items in Help on every platform (issue #10). NoRole,
+	// not the default text heuristic, stops macOS moving them to the app menu.
 	QAction *about_action = help->addAction(tr("&About ChatterGram"), this, &MainWindow::about);
-	about_action->setMenuRole(QAction::AboutRole);
+	about_action->setMenuRole(QAction::NoRole);
 	QAction *about_qt = help->addAction(tr("About &Qt"), qApp, &QApplication::aboutQt);
-	about_qt->setMenuRole(QAction::AboutQtRole);
+	about_qt->setMenuRole(QAction::NoRole);
 }
 
 void MainWindow::updateMacroButtons() {
