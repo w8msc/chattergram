@@ -427,14 +427,14 @@ void test_message_pane() {
 
 	// Past the limit the oldest go and the column still matches the text.
 	for (int i = 0; i < kMaxLogEntries; ++i) {
-		e.call = "N8SL";
+		e.call = "W1TEST";
 		e.time = e.time.addSecs(60);
 		e.text = QString("message %1").arg(i);
 		view.append(e);
 	}
 	QApplication::processEvents();
 	CHECK(view.verticalScrollBar()->value() == view.verticalScrollBar()->maximum(), "pane not at the newest message");
-	CHECK(calls().endsWith("N8SL"), "newest message's call not found: '%s'", qPrintable(calls()));
+	CHECK(calls().endsWith("W1TEST"), "newest message's call not found: '%s'", qPrintable(calls()));
 	view.clearAll();
 	CHECK(view.toPlainText().isEmpty() && info->width() == 0, "pane not cleared");
 }
@@ -748,13 +748,13 @@ int main(int argc, char **argv) {
 				other->clear();
 				date->clear();
 				start->clear();
-				emit rx_view->callClicked("N8SL");
+				emit rx_view->callClicked("W1TEST");
 				QDateTime now = QDateTime::currentDateTimeUtc();
-				CHECK(other->text() == "N8SL" && date->text() == now.date().toString("yyyy-MM-dd")
+				CHECK(other->text() == "W1TEST" && date->text() == now.date().toString("yyyy-MM-dd")
 					&& std::abs(QTime::fromString(start->text(), "HH:mm:ss").secsTo(now.time())) < 5,
 					"caller didn't start the QSO: %s %s", qPrintable(date->text()), qPrintable(start->text()));
 				start->setText("12:00:00");
-				emit rx_view->callClicked("N8SL");
+				emit rx_view->callClicked("W1TEST");
 				CHECK(start->text() == "12:00:00", "same caller restarted the QSO");
 				emit rx_view->callClicked("K1ABC");
 				CHECK(other->text() == "K1ABC" && start->text() != "12:00:00", "new caller kept the old start");

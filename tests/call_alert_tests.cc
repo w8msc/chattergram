@@ -27,10 +27,10 @@ int failures = 0, checks = 0;
 }
 
 int main() {
-	for (const char *t : {"W8MSC de N8SL", "w8msc: 73", "N8SL de W8MSC, grid EN82", "W8MSC/P", "W8MSC/M de N8SL",
+	for (const char *t : {"W8MSC de W1TEST", "w8msc: 73", "W1TEST de W8MSC, grid EN82", "W8MSC/P", "W8MSC/M de W1TEST",
 			 "VE3/W8MSC", "VE3/W8MSC/M", "(W8MSC)", "hi W8MSC!", "W8MSC"})
 		CHECK(message_names_call(t, "W8MSC"), "missed: '%s'", t);
-	for (const char *t : {"KW8MSC de N8SL", "W8MSCX", "W8MS", "N8SL de K1ABC", "", "W8MSC_X", "W8MSC\xc3\xa9"})
+	for (const char *t : {"KW8MSC de W1TEST", "W8MSCX", "W8MS", "W1TEST de K1ABC", "", "W8MSC_X", "W8MSC\xc3\xa9"})
 		CHECK(!message_names_call(t, "W8MSC"), "false alarm: '%s'", t);
 	CHECK(message_names_call("hello w8msc", "w8msc"), "lower-case call");
 	CHECK(!message_names_call("anything", ""), "empty call matched");

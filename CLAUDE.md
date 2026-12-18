@@ -16,7 +16,6 @@ conventions to follow on every machine.
   `dart:ffi`. Shared logic (band plans, ADIF records, payload splitting) comes
   from C++ so the desktop and phone can't disagree: add it to `core/` and
   expose it there rather than re-implementing it in Dart.
-- `chattergram-fcc-review.md`: the FCC rule review behind the decisions below.
 
 ## Build and test
 
@@ -70,10 +69,7 @@ packages): guard newer APIs with `QT_VERSION_CHECK`.
   only once the repo is public (Free plan), applied with
   `gh api -X POST repos/w8msc/chattergram/rulesets --input .github/ruleset-main.json`.
 - **App ID: `org.chattergram.ChatterGram` on every platform**; don't change
-  it. The owner owns the matching domain, chattergram.org (registered
-  2026-12-12), which Flathub verification needs (a token at
-  `https://chattergram.org/.well-known/org.flathub.VerifiedApps.txt`).
-  Personal iOS builds add a suffix (INSTALL.md, "iPhone").
+  it. Personal iOS builds add a suffix (INSTALL.md, "iPhone").
 - **Keep desktop and Android in step.** Station rules, macros (tags and
   defaults), call sign handling and QSO logging behave the same in both.
 

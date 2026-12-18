@@ -128,16 +128,16 @@ void main() {
   test('grid square from a received message (shared core)', () {
     final engine = ModemEngine(library: DynamicLibrary.open(path));
     expect(
-      engine.gridInMessage('W8MSC de N8SL: copied you fine, grid EN82.'),
+      engine.gridInMessage('W8MSC de W1TEST: copied you fine, grid EN82.'),
       'EN82',
     );
     expect(engine.gridInMessage('GRID SQUARE fn31PR, 73'), 'FN31pr');
     expect(engine.gridInMessage('gridlock EN82'), '');
-    expect(engine.namesCall('W8MSC/P de N8SL', 'W8MSC'), isTrue);
+    expect(engine.namesCall('W8MSC/P de W1TEST', 'W8MSC'), isTrue);
     expect(engine.namesCall('VE3/w8msc 73', 'W8MSC'), isTrue);
-    expect(engine.namesCall('KW8MSC de N8SL', 'W8MSC'), isFalse);
+    expect(engine.namesCall('KW8MSC de W1TEST', 'W8MSC'), isFalse);
     expect(engine.isCqCall('cq dx de W8MSC'), isTrue);
-    expect(engine.isCqCall('W8MSC de N8SL CQ?'), isFalse);
+    expect(engine.isCqCall('W8MSC de W1TEST CQ?'), isFalse);
     expect(engine.isCqCall('CQD'), isFalse);
   }, skip: missing ? 'build $path first' : false);
 }
