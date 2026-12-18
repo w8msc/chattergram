@@ -30,11 +30,12 @@ conventions to follow on every machine.
 
 Releases: `.github/workflows/release.yml`, run by hand from the Actions tab,
 asks for the new version and publishes the .deb packages, AppImage, Flatpak, the macOS .dmg (signed ad hoc) and the signed Android APK as a
-prerelease tagged `v<version>`. The repo stays
-private and no public release is made until the owner says so (the Android
-release signing key is undecided). Linux releases publish `.deb`,
-AppImage and Flatpak (a bundle on the release; Flathub waits for a public
-repo).
+prerelease tagged `v<version>`. The repo is public. The Android release
+signing key is final (GitHub secrets `ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`);
+never replace it, since installed phones accept updates only from that key.
+Linux releases publish `.deb`, AppImage and Flatpak (a bundle on the
+release; Flathub submission is pending).
 
 All tests must pass and `flutter analyze` must be clean before handing over
 a change. Format Dart with `dart format lib test`. Flutter 3.50 moved Material
@@ -65,9 +66,9 @@ packages): guard newer APIs with `QT_VERSION_CHECK`.
   push it, open a PR, and report when CI (`.github/workflows/ci.yml`, the
   required check `test`) passes. Never push to `main` directly. The owner
   merges; don't merge unless told to. Releases run only from `main`. The
-  branch rules are in `.github/ruleset-main.json`; GitHub enforces them
-  only once the repo is public (Free plan), applied with
-  `gh api -X POST repos/w8msc/chattergram/rulesets --input .github/ruleset-main.json`.
+  branch rules are in `.github/ruleset-main.json`, applied to GitHub with
+  `gh api -X POST repos/w8msc/chattergram/rulesets --input .github/ruleset-main.json`
+  (re-apply after editing the file).
 - **App ID: `org.chattergram.ChatterGram` on every platform**; don't change
   it. Personal iOS builds add a suffix (INSTALL.md, "iPhone").
 - **Keep desktop and Android in step.** Station rules, macros (tags and
