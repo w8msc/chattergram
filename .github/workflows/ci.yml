@@ -3,6 +3,9 @@
 # app supports) and pass their tests; the Flutter app passes analyze, its
 # format check and its tests against the native library. main only takes
 # changes that pass ("test" is a required check in the main branch rules).
+# The macos job builds and tests the desktop app, CLI and core on macOS
+# with the Qt the release uses, so a macOS-only break shows up before a
+# release does.
 name: CI
 
 on:
@@ -55,3 +58,27 @@ jobs:
           flutter analyze
           dart format --output=none --set-exit-if-changed lib test
           flutter test
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # tags, for tools/version.sh
+
+      # The same Qt as the release's .dmg (.github/workflows/release.yml).
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          host: mac
+          target: desktop
+          arch: clang_64
+          cache: true
+
+      - name: Build desktop, CLI and core
+        run: |
+          cmake -S . -B build -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+          cmake --build build -j "$(sysctl -n hw.ncpu)"
+
+      - name: Test desktop, CLI and core
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
