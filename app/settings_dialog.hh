@@ -42,7 +42,9 @@ private:
 	QComboBox *band_plan;
 	QComboBox *appearance;
 	QSpinBox *carrier;
-	QCheckBox *ultrasonic, *fancy, *keep_awake, *call_alert;
+	QCheckBox *ultrasonic, *fancy, *keep_awake, *call_alert, *debug_mode;
+	QComboBox *recording;
+	QSpinBox *max_recordings, *max_megabytes;
 	QComboBox *alert_device;
 	QLabel *alert_note;
 	QComboBox *in_device, *in_rate, *in_channel;

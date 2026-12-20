@@ -46,7 +46,8 @@ String messageLogLine(ChatMessage m) {
   String two(int n) => n.toString().padLeft(2, '0');
   final stamp =
       '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}:${two(t.second)}Z';
-  var line = '$stamp  ${m.call.isEmpty ? '-' : m.call}  ${m.info}';
+  final info = m.info.replaceAll('\n', '\n    ');
+  var line = '$stamp  ${m.call.isEmpty ? '-' : m.call}  $info';
   if (m.text.isNotEmpty) {
     line +=
         ': ${m.text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').replaceAll('\n', '\n    ')}';
@@ -78,6 +79,9 @@ class AppState extends ChangeNotifier {
 
   /// Starts or restarts the engine with the audio devices from Settings.
   Future<bool> startEngine() async {
+    // Not awaited: the folder only matters once something fails, and the
+    // engine keeps it for restarts.
+    unawaited(applyRecording());
     final devices = await audioDevices.list();
     listening = false;
     _startedDevices = (settings.inputDevice, settings.outputDevice);
@@ -87,6 +91,42 @@ class AppState extends ChangeNotifier {
     );
     notifyListeners();
     return engineStarted;
+  }
+
+  /// Where receptions are recorded in debugging mode.
+  Future<Directory> recordingsDir() async {
+    final dir = await getApplicationDocumentsDirectory();
+    return Directory('${dir.path}/Recordings');
+  }
+
+  /// The recordings of receptions, newest first.
+  Future<List<File>> recordings() async {
+    final dir = await recordingsDir();
+    if (!await dir.exists()) return [];
+    final files = await dir
+        .list()
+        .where((f) => f is File && f.path.endsWith('.wav'))
+        .cast<File>()
+        .toList();
+    files.sort((a, b) => b.path.compareTo(a.path));
+    return files;
+  }
+
+  Future<void> applyRecording() async {
+    var dir = '';
+    try {
+      if (settings.debugMode && settings.recordMode != RecordingMode.off) {
+        dir = (await recordingsDir()).path;
+      }
+    } catch (_) {
+      // No documents folder (tests): don't record.
+    }
+    engine.setRecording(
+      dir,
+      settings.recordMode,
+      maxFiles: settings.maxRecordings,
+      maxMegabytes: settings.maxMegabytes,
+    );
   }
 
   void stopEngine() {
@@ -252,6 +292,7 @@ class AppState extends ChangeNotifier {
   Future<void> saveSettings() async {
     _alertSkipNoted = false;
     await settings.save();
+    unawaited(applyRecording());
     if (engineStarted &&
         (settings.inputDevice, settings.outputDevice) != _startedDevices) {
       await startEngine();
@@ -448,7 +489,16 @@ class AppState extends ChangeNotifier {
       EngineEventType.ping,
       EngineEventType.decodeFailed,
       EngineEventType.received,
+      EngineEventType.audioSaved,
     };
+    // Why it did (not) decode: what happened, the measurements, the likely
+    // causes (core/rx_diagnostics, the same text as on the desktop).
+    // Only in debugging mode.
+    final debug = settings.debugMode;
+    final summary = debug ? e.summary : '';
+    final hints = debug ? e.hints : const <String>[];
+    String why(String what) =>
+        [what, if (summary.isNotEmpty) summary, ...hints].join('\n');
     if (demo && decoded.contains(e.type)) return;
     switch (e.type) {
       case EngineEventType.txStarted:
@@ -472,6 +522,25 @@ class AppState extends ChangeNotifier {
         setStatus(e.text);
       case EngineEventType.preambleFail:
         setStatus('Preamble failure');
+        if (debug) {
+          _log(
+            MessageKind.info,
+            '',
+            why(
+              'Heard a signal, but its header (call sign and mode) did not decode',
+            ),
+          );
+        }
+      case EngineEventType.audioSaved:
+        // Every reception may be recorded; only failed ones are worth a line.
+        if (e.failed) {
+          final name = e.text.split('/').last;
+          _log(
+            MessageKind.info,
+            '',
+            'Recorded the failed reception: $name (Menu → Share recordings)',
+          );
+        }
       case EngineEventType.sync:
         setStatus(from());
       case EngineEventType.unsupported:
@@ -488,13 +557,12 @@ class AppState extends ChangeNotifier {
       case EngineEventType.heapError:
         setStatus('Not enough memory');
       case EngineEventType.decodeFailed:
-        _log(MessageKind.info, e.callSign, 'Decoding failed');
+        _log(MessageKind.info, e.callSign, why('Decoding failed'));
       case EngineEventType.received:
-        setStatus(
-          e.flippedBits == 1
-              ? '1 bit flip corrected'
-              : '${e.flippedBits} bit flips corrected',
-        );
+        final flips = e.flippedBits == 1
+            ? '1 bit flip corrected'
+            : '${e.flippedBits} bit flips corrected';
+        setStatus(summary.isEmpty ? flips : '$summary · $flips');
         final text = e.text.trim();
         lastMessage = text;
         heard();
@@ -509,6 +577,9 @@ class AppState extends ChangeNotifier {
         }
         // Leading spaces stay in the message: ASCII art needs them.
         _log(MessageKind.received, e.callSign, 'Received', e.text.trimRight());
+        if (hints.isNotEmpty) {
+          _log(MessageKind.info, e.callSign, hints.join('\n'));
+        }
         if (settings.callAlert &&
             e.callSign != settings.callSign &&
             engine.namesCall(text, settings.callSign)) {

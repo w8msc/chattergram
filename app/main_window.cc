@@ -249,6 +249,8 @@ MainWindow::MainWindow(QWidget *parent)
 	connect(this, &MainWindow::setSpectrumEnabled, worker, &ModemWorker::setSpectrumEnabled);
 	connect(this, &MainWindow::refreshDevices, worker, &ModemWorker::refreshDevices);
 	connect(worker, &ModemWorker::spectrum, spectrum, &SpectrumView::setImages);
+	connect(worker, &ModemWorker::inputLevel, spectrum, &SpectrumView::setLevel);
+	connect(this, &MainWindow::setRecording, worker, &ModemWorker::setRecording);
 	connect(worker, &ModemWorker::event, this, &MainWindow::onEvent);
 	connect(worker, &ModemWorker::transmitting, this, &MainWindow::onTransmitting);
 	connect(worker, &ModemWorker::listening, this, [this] {
@@ -276,6 +278,7 @@ MainWindow::MainWindow(QWidget *parent)
 
 	emit configureOutput(settings.output);
 	emit configurePtt(settings.ptt);
+	applyRecording();
 	startAudio();
 	keep_awake.set(settings.keep_awake);
 
@@ -782,10 +785,17 @@ void MainWindow::applySettings(const Settings &next) {
 		emit configureOutput(settings.output);
 	if (ptt_changed)
 		emit configurePtt(settings.ptt);
+	applyRecording();
 	if (input_changed)
 		startAudio();
 	if (!keep_awake.set(settings.keep_awake) && awake_changed)
 		setStatus(tr("Cannot keep the computer awake on this system"), true);
+}
+
+void MainWindow::applyRecording() {
+	bool on = settings.debug_mode && settings.recording != Recording::Off;
+	emit setRecording(on ? Settings::recordings_dir() : QString(), int(settings.recording),
+		settings.recording_limits.max_files, settings.recording_limits.max_megabytes);
 }
 
 void MainWindow::setStatus(const QString &text, bool temporary) {
@@ -1121,9 +1131,31 @@ void MainWindow::onEvent(const Event &ev) {
 	// conversation: nothing decoded is added.
 	if (demo)
 		return;
+	// Debugging mode: why it did (not) decode, one line of measurements,
+	// then likely causes.
+	bool debug = settings.debug_mode;
+	QString summary = debug ? QString::fromStdString(diagnosis_summary(ev)) : QString();
+	QStringList hints;
+	if (debug)
+		for (const auto &h : diagnosis_hints(ev))
+			hints << QString::fromStdString(h);
+	auto why = [&](const QString &what) {
+		QStringList lines{what};
+		if (!summary.isEmpty())
+			lines << summary;
+		return (lines + hints).join('\n');
+	};
 	switch (ev.type) {
 		case Event::Type::PreambleFail:
 			setStatus(tr("Preamble failure"), true);
+			if (debug)
+				log(LogEntry::Kind::Info, QString(), why(tr("Heard a signal, but its header (call sign and mode) did not decode")));
+			break;
+		case Event::Type::AudioSaved:
+			// Every reception may be recorded; only failed ones are worth a line.
+			if (ev.failed)
+				log(LogEntry::Kind::Info, QString(), tr("Recorded the failed reception: %1")
+					.arg(QDir::toNativeSeparators(QFile::decodeName(ev.payload.c_str()))));
 			break;
 		case Event::Type::Unsupported:
 			from();
@@ -1142,10 +1174,11 @@ void MainWindow::onEvent(const Event &ev) {
 			setStatus(tr("Not enough memory"));
 			break;
 		case Event::Type::DecodeFailed:
-			log(LogEntry::Kind::Info, call, tr("Decoding failed"));
+			log(LogEntry::Kind::Info, call, why(tr("Decoding failed")));
 			break;
 		case Event::Type::Received: {
-			setStatus(ev.flipped_bits == 1 ? tr("1 bit flip corrected") : tr("%1 bit flips corrected").arg(ev.flipped_bits), true);
+			QString flips = ev.flipped_bits == 1 ? tr("1 bit flip corrected") : tr("%1 bit flips corrected").arg(ev.flipped_bits);
+			setStatus(summary.isEmpty() ? flips : summary + " · " + flips, true);
 			QString shown = QString::fromUtf8(ev.payload.data(), ev.payload.size());
 			QString text = shown.trimmed();
 			// Leading spaces stay in the pane: ASCII art needs them.
@@ -1163,6 +1196,8 @@ void MainWindow::onEvent(const Event &ev) {
 				}
 			}
 			log(LogEntry::Kind::Received, call, tr("Received"), shown);
+			if (!hints.isEmpty())
+				log(LogEntry::Kind::Info, call, hints.join('\n'));
 			logAdif(call, tr("RX: %1").arg(text));
 			if (settings.call_alert && call != settings.call_sign &&
 					message_names_call(text.toStdString(), settings.call_sign.toStdString()))

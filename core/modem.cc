@@ -2,8 +2,9 @@
 Platform-neutral facade over the Rattlegram encoder and decoder
 
 The DSP headers in dsp/ are copied verbatim from Rattlegram's
-app/src/main/cpp. Like native-lib.cpp there, this is the only translation
-unit that includes them.
+app/src/main/cpp, except for the constellation points getter in decoder.hh
+(marked "ChatterGram") that core/rx_diagnostics uses. Like native-lib.cpp
+there, this is the only translation unit that includes them.
 */
 
 #include "modem.hh"
@@ -203,6 +204,8 @@ const char *to_string(Event::Type type) {
 			return "preamble-fail";
 		case Event::Type::HeapError:
 			return "heap-error";
+		case Event::Type::AudioSaved:
+			return "audio-saved";
 	}
 	return "unknown";
 }
@@ -216,6 +219,51 @@ struct Decoder::Impl {
 	bool ready = false;
 	uint64_t symbols = 0;
 	Event staged;
+	InputMeter meter;
+	std::unique_ptr<RxCapture> capture;  // made for the channel count fed
+	int capture_channels = 0;
+	std::string capture_dir;
+	Recording capture_mode = Recording::Off;
+	RecordingLimits capture_limits;
+	std::vector<float> pre_points = std::vector<float>(2 * 255);
+	std::vector<float> pay_points = std::vector<float>(2 * 4 * 256);
+
+	Impl(std::unique_ptr<DecoderInterface> core, int rate)
+		: core(std::move(core)), rate(rate), chunk_frames(rate / 50), meter(rate) {}
+
+	// Signal quality and input level of what was just decoded.
+	void diagnose(Event &ev, bool payload) {
+		core->points(pre_points.data(), pay_points.data());
+		analyze_points(pre_points.data(), pay_points.data(), payload, ev.mode, ev.cfo, rate, ev.diag);
+		// The transmission and the decoder's look-ahead: about 10 symbols.
+		meter.measure(size_t(10) * frames_per_symbol(rate), ev.diag);
+	}
+
+	// A preamble went by: the transmission started shortly before.
+	void started() {
+		if (capture)
+			capture->mark_start();
+	}
+
+	// A reception is over: record it (RxCapture decides whether).
+	void ended(const Event &ev, bool failed) {
+		if (capture)
+			capture->trigger(failed, ev.call_sign, ev.cfo);
+	}
+
+	void saved(const EventHandler &on_event, bool now) {
+		if (!capture)
+			return;
+		std::string err;
+		RxCapture::Saved saved;
+		if (!capture->poll(saved, err, now))
+			return;
+		Event ev{};
+		ev.type = Event::Type::AudioSaved;
+		ev.payload = saved.path;
+		ev.failed = saved.failed;
+		on_event(ev);
+	}
 
 	void stage(Event::Type type) {
 		float cfo = 0;
@@ -239,21 +287,34 @@ struct Decoder::Impl {
 			case STATUS_OKAY:
 				break;
 			case STATUS_FAIL: {
+				// Only the frequency of what correlated is meaningful. Not
+				// through stage(): a payload may still be decoding.
 				Event ev{};
 				ev.type = Event::Type::PreambleFail;
+				int32_t mode = 0;
+				uint8_t call[kCallSignMax + 1] = {0};
+				core->staged(&ev.cfo, &mode, call);
+				diagnose(ev, false);
+				started();
+				ended(ev, true);
 				on_event(ev);
 				break;
 			}
 			case STATUS_NOPE:
 				stage(Event::Type::Unsupported);
+				started();
+				ended(staged, false);
 				on_event(staged);
 				break;
 			case STATUS_PING:
 				stage(Event::Type::Ping);
+				started();
+				ended(staged, false);
 				on_event(staged);
 				break;
 			case STATUS_SYNC:
 				stage(Event::Type::Sync);
+				started();
 				on_event(staged);
 				break;
 			case STATUS_HEAP: {
@@ -266,8 +327,10 @@ struct Decoder::Impl {
 				uint8_t payload[kPayloadMax];
 				int result = core->fetch(payload);
 				Event ev = staged;
+				diagnose(ev, true);
 				if (result < 0) {
 					ev.type = Event::Type::DecodeFailed;
+					ended(ev, true);
 				} else {
 					ev.type = Event::Type::Received;
 					ev.flipped_bits = result;
@@ -275,6 +338,7 @@ struct Decoder::Impl {
 					while (len > 0 && payload[len - 1] == 0)
 						--len;
 					ev.payload.assign(reinterpret_cast<char *>(payload), len);
+					ended(ev, false);
 				}
 				on_event(ev);
 				break;
@@ -291,7 +355,7 @@ std::unique_ptr<Decoder> Decoder::create(int rate) {
 	std::unique_ptr<DecoderInterface> core(instantiate<::Decoder, DecoderInterface>(rate));
 	if (!core)
 		return nullptr;
-	auto impl = std::unique_ptr<Impl>(new(std::nothrow) Impl{std::move(core), rate, rate / 50});
+	auto impl = std::unique_ptr<Impl>(new(std::nothrow) Impl(std::move(core), rate));
 	if (!impl)
 		return nullptr;
 	return std::unique_ptr<Decoder>(new(std::nothrow) Decoder(std::move(impl)));
@@ -303,12 +367,38 @@ int Decoder::rate() const {
 
 void Decoder::feed(const int16_t *samples, size_t frames, Channel channel, const EventHandler &on_event) {
 	int stride = channel_count(channel);
+	if (impl->capture_mode != Recording::Off && (!impl->capture || impl->capture_channels != stride)) {
+		impl->capture.reset(new(std::nothrow) RxCapture(impl->rate, stride));
+		impl->capture_channels = stride;
+		if (impl->capture)
+			impl->capture->set(impl->capture_dir, impl->capture_mode, impl->capture_limits);
+	}
 	while (frames > 0) {
 		int n = static_cast<int>(std::min<size_t>(frames, impl->chunk_frames));
+		// Chunk by chunk, so that an event's level covers the audio up to
+		// it even when a whole file is fed at once.
+		impl->meter.feed(samples, n, channel);
+		if (impl->capture)
+			impl->capture->feed(samples, n);
 		impl->chunk(samples, n, channel, on_event);
+		impl->saved(on_event, false);
 		samples += n * stride;
 		frames -= n;
 	}
+}
+
+InputLevel Decoder::input_level() const {
+	return impl->meter.level();
+}
+
+void Decoder::set_recording(const std::string &dir, Recording mode, RecordingLimits limits) {
+	impl->capture_dir = dir;
+	impl->capture_limits = limits;
+	impl->capture_mode = dir.empty() ? Recording::Off : mode;
+	if (impl->capture_mode == Recording::Off)
+		impl->capture.reset();
+	else if (impl->capture)
+		impl->capture->set(dir, impl->capture_mode, limits);
 }
 
 uint64_t Decoder::symbols() const {
@@ -320,6 +410,7 @@ void Decoder::flush(Channel channel, const EventHandler &on_event) {
 	size_t frames = 5 * frames_per_symbol(impl->rate);
 	std::vector<int16_t> silence(frames * channel_count(channel), 0);
 	feed(silence.data(), frames, channel, on_event);
+	impl->saved(on_event, true);
 }
 
 bool Decoder::spectrum(uint32_t *spectrum_pixels, uint32_t *spectrogram_pixels, uint32_t tint) {

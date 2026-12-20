@@ -50,6 +50,10 @@ struct PttSettings {
 
 constexpr int kPttMaxDelayMs = 2000;
 
+// Range of the recording limits in Settings → Debugging.
+constexpr int kMinRecordings = 1, kMaxRecordings = 10000;
+constexpr int kMinRecordingMb = 1, kMaxRecordingMb = 10000;
+
 // Call signs are always upper case: converts what is typed or pasted into
 // `edit` as it happens, keeping the cursor where it was.
 void force_upper_case(QLineEdit *edit);
@@ -75,6 +79,15 @@ struct Settings {
 	// It plays on alert_device, never on the radio's output.
 	bool call_alert = true;
 	QString alert_device;       // empty = system default
+	// Debugging mode: explain each reception (signal quality, level,
+	// likely causes; core/rx_diagnostics) and record receptions to
+	// recordings_dir() as `recording` says, within the limits.
+	bool debug_mode = false;
+	Recording recording = Recording::Failed;
+	RecordingLimits recording_limits;
+
+	// Documents/ChatterGram/Recordings.
+	static QString recordings_dir();
 
 	// True if the ding would go to the device that feeds the radio, so it
 	// must not play: the same named device, or both the system default.

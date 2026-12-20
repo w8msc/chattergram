@@ -66,6 +66,8 @@ signals:
 
 	void refreshDevices();
 
+	void setRecording(const QString &dir, int mode, int max_files, int max_megabytes);
+
 protected:
 	void closeEvent(QCloseEvent *event) override;
 
@@ -94,6 +96,9 @@ private:
 	void startAudio();
 
 	void applySettings(const Settings &next);
+
+	// Tells the worker what to record (Settings → Debugging).
+	void applyRecording();
 
 	void onEvent(const Event &event);
 

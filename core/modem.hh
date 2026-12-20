@@ -17,6 +17,8 @@ is free to use ordinary C++.
 #include <string_view>
 #include <vector>
 
+#include "rx_diagnostics.hh"
+
 namespace chattergram {
 
 // Largest payload a single transmission can carry, in bytes.
@@ -112,6 +114,7 @@ struct Event {
 		Unsupported,  // preamble decoded with an unknown mode or bad call sign
 		PreambleFail, // something correlated, but preamble did not decode
 		HeapError,
+		AudioSaved,   // a reception was recorded: payload holds the WAV's path
 	};
 	Type type;
 	std::string call_sign;   // trimmed, empty for PreambleFail/HeapError
@@ -119,6 +122,10 @@ struct Event {
 	float cfo = 0;           // detected carrier frequency in Hz (nominal carrier + offset)
 	std::string payload;     // raw bytes (normally UTF-8), trailing NULs removed
 	int flipped_bits = 0;    // only for Received
+	bool failed = false;     // AudioSaved: the recording is of a failed reception
+	// Why it did (not) decode, for Received, DecodeFailed and PreambleFail;
+	// see diagnosis_text().
+	Diagnostics diag;
 };
 
 const char *to_string(Event::Type type);
@@ -146,6 +153,14 @@ public:
 	// Number of symbol periods processed so far. The spectrum advances by
 	// one step per symbol, so refresh spectrum displays when this changes.
 	uint64_t symbols() const;
+
+	// The input level of the last 100 ms, for a level meter.
+	InputLevel input_level() const;
+
+	// Records receptions (all, or the failed ones: PreambleFail,
+	// DecodeFailed) to WAV files in dir, each announced by an AudioSaved
+	// event; see RxCapture. An empty dir or Recording::Off turns it off.
+	void set_recording(const std::string &dir, Recording mode, RecordingLimits limits = {});
 
 	// Fills kSpectrumWidth*kSpectrumHeight and kSpectrogramWidth*kSpectrogramHeight
 	// ARGB32 pixel buffers. The spectrogram scrolls, so keep passing the same

@@ -7,8 +7,9 @@ conventions to follow on every machine.
 
 ## Layout in one breath
 
-- `core/` C++ modem facade (Rattlegram DSP in `dsp/`, copied verbatim), WAV,
-  ADIF writer, ham band plans. No Qt.
+- `core/` C++ modem facade (Rattlegram DSP in `dsp/`, copied verbatim except
+  the constellation getter marked "ChatterGram" in `decoder.hh`), reception
+  diagnostics, WAV, ADIF writer, ham band plans. No Qt.
 - `audio/` miniaudio device I/O, `ptt/` serial RTS/DTR and CM108 PTT. No Qt.
 - `app/` Qt Widgets desktop app (Linux, macOS), `cli/` `chattergram-cli`.
 - `mobile/` Flutter (Dart) Android app. `mobile/native/` is a C interface

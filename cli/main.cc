@@ -54,8 +54,12 @@ const char *usage =
 	"      -C CHANNEL   mono, left, right, sum or analytic\n"
 	"                   (decode default: mono for mono files, sum for stereo files)\n"
 	"      -r RATE      capture rate for listen (default: 48000)\n"
-	"      -v           also print sync and failure events to stderr\n"
+	"      -v           also print sync and failure events, with why a reception\n"
+	"                   failed (signal quality, level), to stderr\n"
 	"      --json       print every event as one JSON object per line\n"
+	"      --save-failed DIR  record each failed reception to a WAV file in DIR\n"
+	"      --save-all DIR     record every reception to a WAV file in DIR\n"
+	"                   (listen only; keeps the newest 200, at most 100 MB)\n"
 	"      --adif FILE  append received messages and pings to an ADIF log (listen only)\n"
 	"      --mycall CALL  your call sign for STATION_CALLSIGN in the log\n"
 	"      --freq MHZ   radio dial frequency for FREQ/BAND in the log\n"
@@ -174,7 +178,8 @@ struct Options {
 	// rx
 	std::string in;
 	bool verbose = false, json = false;
-	std::string adif, mycall, grid, band;
+	std::string adif, mycall, grid, band, record_dir;
+	Recording record = Recording::Off;
 	double freq = 0;
 };
 
@@ -228,6 +233,9 @@ Options parse(int argc, char **argv, bool tx, bool takes_device) {
 			o.verbose = true;
 		} else if (!tx && a == "--json") {
 			o.json = true;
+		} else if (!tx && takes_device && (a == "--save-failed" || a == "--save-all") && next) {
+			o.record_dir = argv[++i];
+			o.record = a == "--save-all" ? Recording::All : Recording::Failed;
 		} else if (!tx && takes_device && a == "--adif" && next) {
 			o.adif = argv[++i];
 		} else if (!tx && takes_device && a == "--mycall" && next) {
@@ -290,6 +298,54 @@ Options parse(int argc, char **argv, bool tx, bool takes_device) {
 	return o;
 }
 
+void print_diagnostics_json(const Event &ev) {
+	const Diagnostics &d = ev.diag;
+	if (!d.has_preamble && !d.has_level)
+		return;
+	auto list = [](const float *v, int n) {
+		std::string s = "[";
+		for (int i = 0; i < n; ++i) {
+			char buf[16];
+			std::snprintf(buf, sizeof buf, "%s%.1f", i ? "," : "", v[i]);
+			s += buf;
+		}
+		return s + "]";
+	};
+	char buf[64];
+	if (d.has_preamble) {
+		std::snprintf(buf, sizeof buf, "%.1f", d.has_payload ? d.payload_snr_db : d.preamble_snr_db);
+		std::cout << ",\"snr_db\":" << buf;
+		if (d.needed_snr_db > 0) {
+			std::snprintf(buf, sizeof buf, "%.1f", d.needed_snr_db);
+			std::cout << ",\"needed_snr_db\":" << buf;
+		}
+		if (d.has_payload)
+			std::cout << ",\"symbol_snr_db\":" << list(d.symbol_snr_db, kDiagSymbols);
+		std::cout << ",\"band_snr_db\":" << list(d.band_snr_db, kDiagBands);
+		std::snprintf(buf, sizeof buf, "%.0f", d.band_low_hz);
+		std::cout << ",\"band_low_hz\":" << buf;
+		std::snprintf(buf, sizeof buf, "%.1f", d.band_width_hz);
+		std::cout << ",\"band_width_hz\":" << buf;
+	}
+	if (d.has_level) {
+		std::snprintf(buf, sizeof buf, "%.1f", d.peak_dbfs);
+		std::cout << ",\"peak_dbfs\":" << buf;
+		std::snprintf(buf, sizeof buf, "%.1f", d.signal_rms_dbfs);
+		std::cout << ",\"signal_rms_dbfs\":" << buf;
+		std::snprintf(buf, sizeof buf, "%.1f", d.noise_rms_dbfs);
+		std::cout << ",\"noise_rms_dbfs\":" << buf;
+		std::snprintf(buf, sizeof buf, "%.2f", d.clipped_percent);
+		std::cout << ",\"clipped_percent\":" << buf;
+	}
+	auto hints = diagnosis_hints(ev);
+	if (!hints.empty()) {
+		std::cout << ",\"hints\":[";
+		for (size_t i = 0; i < hints.size(); ++i)
+			std::cout << (i ? "," : "") << "\"" << json_escape(hints[i]) << "\"";
+		std::cout << "]";
+	}
+}
+
 Decoder::EventHandler printer(const Options &o, int &received) {
 	return [&o, &received](const Event &ev) {
 		bool success = ev.type == Event::Type::Received || ev.type == Event::Type::Ping;
@@ -303,7 +359,14 @@ Decoder::EventHandler printer(const Options &o, int &received) {
 			if (ev.type == Event::Type::Received)
 				std::cout << ",\"flipped_bits\":" << ev.flipped_bits
 					<< ",\"message\":\"" << json_escape(ev.payload) << "\"";
+			if (ev.type == Event::Type::AudioSaved)
+				std::cout << ",\"path\":\"" << json_escape(ev.payload) << "\",\"failed\":" << (ev.failed ? "true" : "false");
+			print_diagnostics_json(ev);
 			std::cout << "}" << std::endl;
+			return;
+		}
+		if (ev.type == Event::Type::AudioSaved) {
+			std::cerr << "recorded " << (ev.failed ? "the failed reception: " : "") << ev.payload << std::endl;
 			return;
 		}
 		if (ev.type == Event::Type::Received)
@@ -320,6 +383,13 @@ Decoder::EventHandler printer(const Options &o, int &received) {
 		if (ev.type == Event::Type::Received)
 			std::cerr << " flipped_bits=" << ev.flipped_bits;
 		std::cerr << std::endl;
+		std::string why = diagnosis_text(ev);
+		std::string::size_type pos = 0;
+		while (!why.empty() && pos != std::string::npos) {
+			auto end = why.find('\n', pos);
+			std::cerr << "  " << why.substr(pos, end == std::string::npos ? end : end - pos) << std::endl;
+			pos = end == std::string::npos ? end : end + 1;
+		}
 	};
 }
 
@@ -433,6 +503,7 @@ int cmd_listen(int argc, char **argv) {
 	auto decoder = Decoder::create(rate);
 	if (!decoder)
 		die("cannot create decoder");
+	decoder->set_recording(o.record_dir, o.record);
 	AudioEngine audio;
 	open_audio(audio);
 	std::string err, note;

@@ -4,6 +4,7 @@ Owns the audio engine, encoder and decoder; lives on its own thread
 
 #include "modem_worker.hh"
 
+#include <QFile>
 #include <QTimer>
 
 namespace chattergram {
@@ -72,6 +73,7 @@ void ModemWorker::configureInput(const AudioSettings &in) {
 			emit error(tr("Cannot create decoder at %1 Hz").arg(input.rate));
 			return;
 		}
+		applyRecording();
 	}
 	if (changed || rate_changed)
 		openInput();
@@ -214,6 +216,18 @@ void ModemWorker::setSpectrumEnabled(bool enabled, unsigned tint) {
 	spectrum_tint = tint;
 }
 
+void ModemWorker::setRecording(const QString &dir, int mode, int max_files, int max_megabytes) {
+	capture_dir = dir;
+	capture_mode = static_cast<Recording>(mode);
+	capture_limits = {max_files, max_megabytes};
+	applyRecording();
+}
+
+void ModemWorker::applyRecording() {
+	if (decoder)
+		decoder->set_recording(QFile::encodeName(capture_dir).toStdString(), capture_mode, capture_limits);
+}
+
 void ModemWorker::shutdown() {
 	if (timer)
 		timer->stop();
@@ -266,6 +280,7 @@ void ModemWorker::pump() {
 		if (decoder) {
 			// Start from a clean state so a half-heard echo can't linger.
 			decoder = Decoder::create(input.rate);
+			applyRecording();
 			spectrum_symbols = 0;
 		}
 		emit listening();
@@ -278,6 +293,16 @@ void ModemWorker::pump() {
 	if (overruns != reported_overruns) {
 		reported_overruns = overruns;
 		emit notice(tr("Audio input overrun, %1 frames dropped").arg(overruns));
+	}
+
+	if (!level_timer.isValid() || level_timer.elapsed() >= 100) {
+		level_timer.start();
+		if (muted) {
+			emit inputLevel(-120, -120, false);
+		} else {
+			InputLevel l = decoder->input_level();
+			emit inputLevel(l.peak_dbfs, l.rms_dbfs, l.clipping);
+		}
 	}
 
 	int ch = channel_count(input.channel);

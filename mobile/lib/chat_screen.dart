@@ -138,6 +138,27 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Future<void> _shareRecordings() async {
+    final files = await state.recordings();
+    if (files.isEmpty) {
+      state.setStatus(
+        state.settings.debugMode
+            ? 'No receptions recorded yet'
+            : 'Recordings are made in debugging mode (Settings)',
+      );
+      return;
+    }
+    // The newest 50: a share with hundreds of files may not go through.
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [
+          for (final f in files.take(50)) XFile(f.path, mimeType: 'audio/wav'),
+        ],
+        subject: 'ChatterGram recordings',
+      ),
+    );
+  }
+
   Future<void> _logQso() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -462,6 +483,8 @@ class _ChatScreenState extends State<ChatScreen> {
                       _shareLog();
                     case 'adif':
                       _shareAdif();
+                    case 'recordings':
+                      _shareRecordings();
                     case 'quit':
                       _quit();
                     case 'notice':
@@ -495,6 +518,10 @@ class _ChatScreenState extends State<ChatScreen> {
                   const PopupMenuItem(
                     value: 'adif',
                     child: Text('Share ADIF log'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'recordings',
+                    child: Text('Share recordings'),
                   ),
                   const PopupMenuItem(
                     value: 'notice',

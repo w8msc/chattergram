@@ -52,4 +52,54 @@ void main() {
     expect(state.messages.last.call, 'K1ABC');
     expect(state.messages.last.info, 'Received a ping from K1ABC');
   });
+
+  test('a failed reception says why', () {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => '/nonexistent',
+        );
+    final engine = _NoEngine();
+    final state = AppState(Settings()..debugMode = true, engine);
+    engine.received.add(
+      EngineEvent(
+        EngineEventType.decodeFailed,
+        callSign: 'K1ABC',
+        summary: 'SNR 1.4 dB (needs about 5)',
+        hints: ['Too weak: the signal barely rose above the noise.'],
+      ),
+    );
+    expect(state.messages.last.call, 'K1ABC');
+    expect(
+      state.messages.last.info,
+      'Decoding failed\nSNR 1.4 dB (needs about 5)\n'
+      'Too weak: the signal barely rose above the noise.',
+    );
+    expect(
+      messageLogLine(state.messages.last),
+      endsWith(
+        'K1ABC  Decoding failed\n    SNR 1.4 dB (needs about 5)\n'
+        '    Too weak: the signal barely rose above the noise.\n',
+      ),
+    );
+  });
+
+  test('without debugging mode a failed reception is one line', () {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => '/nonexistent',
+        );
+    final engine = _NoEngine();
+    final state = AppState(Settings(), engine);
+    engine.received.add(
+      EngineEvent(
+        EngineEventType.decodeFailed,
+        callSign: 'K1ABC',
+        summary: 'SNR 1.4 dB (needs about 5)',
+        hints: ['Too weak: the signal barely rose above the noise.'],
+      ),
+    );
+    expect(state.messages.last.info, 'Decoding failed');
+  });
 }
