@@ -62,8 +62,10 @@ the source layout ([Layout](#layout)).
 Messages are UTF-8 text. ChatterGram uses the COFDM modem of
 [Rattlegram](https://github.com/aicodix/rattlegram) by Ahmet Inan (0BSD) and
 is compatible with Rattlegram over the air: the DSP core in
-`dsp/` is copied verbatim from Rattlegram's `app/src/main/cpp`, and `core/modem.hh` is a
-platform-neutral facade over it.
+`dsp/` is copied from Rattlegram's `app/src/main/cpp`, and `core/modem.hh` is a
+platform-neutral facade over it. The one change in `dsp/decoder.hh` (marked
+"ChatterGram") keeps the received constellation points for the reception
+diagnostics; decoding is unchanged.
 
 ## Build
 
@@ -96,6 +98,47 @@ art is usually a 3-byte Braille character too, not a space.
 A longer line is split into two messages and the art breaks there, for the
 receiving station too, so keep lines within these widths. The byte count under
 the transmit pane shows the size of the whole text.
+
+### When a message does not decode: debugging mode
+
+Turn on **Settings → Debugging → Debugging mode** (Android: Settings,
+Debugging) to have every failed reception explained in the Messages pane,
+with the same text on the desktop and the phone:
+
+    Decoding failed
+    SNR 1.4 dB (needs about 5) · peak -5.1 dBFS · 4 dB above the noise · center 1500 Hz
+    Too weak: the signal barely rose above the noise. More power, a better antenna or a quieter frequency would help.
+
+- **Decoding failed**: the header (call sign, mode) arrived but the message
+  did not. **Heard a signal, but its header did not decode**: something
+  ChatterGram-like was heard, too damaged to tell whose.
+- **SNR** is measured from the decoded signal itself, in a 2500 Hz bandwidth
+  as in FT8; distortion counts as noise. "Needs about" is where half the
+  messages of that length decode in plain noise: short messages (up to 85
+  bytes) need about 2 dB, long ones (over 128) about 5.
+- **peak, % clipped**: your input level. **above the noise**: how much louder
+  the signal was than the input between transmissions.
+- Then the likely causes: your input clipping or too quiet, the signal too
+  weak, loud but distorted (the sender's audio overdriven), part of the audio
+  band cut off (filters, FM de-emphasis, microphone and speaker instead of a
+  data port), interference at one frequency, or the signal fading or cut off
+  at the end (the sender's PTT released early).
+
+Received messages then show their SNR in the status line, so you can see the
+margin left.
+
+Debugging mode also records receptions as WAV files: the failed ones (the
+default) or all of them. Each holds one transmission and half a second around
+it, at 8 kHz when the signal fits (about 50-100 KB). Recordings beyond the
+limits you set (by default 200 recordings or 100 MB, whichever comes first)
+are deleted oldest first. Desktop: Documents/ChatterGram/Recordings, opened
+with the Open Folder button in Settings. Android: menu → Share recordings.
+Look into one with `chattergram-cli decode -v FILE`.
+
+The bar at the right of the waterfall is the input level meter, always shown:
+the bar is the average level, the line the peak; it turns red when the input
+clips. The green mark is the range peaks should stay in (-30 to -3 dBFS;
+around -10 is best). Hover over it (tap on the phone) for the numbers.
 
 In the Android app, the waves button in the top bar hides or shows the
 waterfall, which leaves more room for messages with the phone on its side. The
@@ -347,6 +390,7 @@ then `sudo udevadm control --reload && sudo udevadm trigger` and replug.
     build/chattergram-cli encode -c N0CALL -o ping.wav            # ping
     build/chattergram-cli decode hello.wav                        # [N0CALL] hello world
     build/chattergram-cli decode -v --json recording.wav
+    build/chattergram-cli decode -v rx-fail-20261220-153000-K1ABC.wav     # why it failed
     build/chattergram-cli devices                                 # list audio devices
     build/chattergram-cli send -c N0CALL "hello over the air"     # play on speakers
     build/chattergram-cli send -c N0CALL -i note.txt              # message from a text file
@@ -355,6 +399,8 @@ then `sudo udevadm control --reload && sudo udevadm trigger` and replug.
     build/chattergram-cli send -c N0CALL --ptt rts --ptt-port /dev/cu.usbserial-1 "hi"  # Digirig (macOS)
     build/chattergram-cli listen --json                           # decode from mic until Ctrl-C
     build/chattergram-cli listen --adif log.adif --mycall N0CALL --freq 14.0705
+    build/chattergram-cli listen -v --save-failed failed/          # explain and record failures
+    build/chattergram-cli listen --save-all recordings/            # record every reception
 
 `-c CALL` (your call sign) is required for `encode` and `send`: there is no
 anonymous default. Supported sample rates: 8000, 16000, 32000, 44100, 48000
@@ -362,7 +408,8 @@ anonymous default. Supported sample rates: 8000, 16000, 32000, 44100, 48000
 
 ## Layout
 
-    core/   modem facade (encoder, decoder, events, spectrum) and WAV I/O
+    core/   modem facade (encoder, decoder, events, spectrum), reception
+            diagnostics (rx_diagnostics: SNR, level, likely causes) and WAV I/O
     audio/  audio device I/O on miniaudio (no Qt), real-time safe callbacks
     ptt/    push to talk over serial RTS/DTR or CM108 HID GPIO (no Qt)
     app/    Qt Widgets app; modem_worker runs audio + DSP on its own thread,

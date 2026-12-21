@@ -20,6 +20,13 @@ void main() {
     expect(parts.first.length, lessThanOrEqualTo(payloadMax));
   }, skip: missing ? 'build $path first' : false);
 
+  test('input level and recordings without a running engine', () {
+    final engine = ModemEngine(library: DynamicLibrary.open(path));
+    engine.stop();
+    expect(engine.inputLevel(), isNull);
+    engine.setRecording('', RecordingMode.off);
+  }, skip: missing ? 'build $path first' : false);
+
   test('ham band plans', () {
     final engine = ModemEngine(library: DynamicLibrary.open(path));
     final us = engine.bandPresets(iaru: false);

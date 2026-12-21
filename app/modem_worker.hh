@@ -50,6 +50,9 @@ public slots:
 
 	void setSpectrumEnabled(bool enabled, unsigned tint);
 
+	// Records receptions to dir (empty = don't); mode is a Recording.
+	void setRecording(const QString &dir, int mode, int max_files, int max_megabytes);
+
 	void refreshDevices();
 
 	void shutdown();
@@ -71,6 +74,9 @@ signals:
 	void inputMissing(const QString &device);
 
 	void spectrum(const QImage &spectrum, const QImage &spectrogram);
+
+	// The input level about 10 times a second, in dBFS; -120 while muted.
+	void inputLevel(float peak_dbfs, float rms_dbfs, bool clipping);
 
 	void devices(const QStringList &inputs, const QStringList &outputs, const QString &backend);
 
@@ -104,6 +110,13 @@ private:
 	bool spectrum_enabled = false;
 	unsigned spectrum_tint = 0xffffffff;
 	uint64_t spectrum_symbols = 0;
+	QString capture_dir;
+	Recording capture_mode = Recording::Off;
+	RecordingLimits capture_limits;
+
+	// Gives the current decoder the recording settings.
+	void applyRecording();
+	QElapsedTimer level_timer;
 	uint64_t reported_overruns = 0;
 	bool input_waiting = false;   // selected input device not connected
 	uint64_t input_frames = 0;    // captured_frames() at the last check

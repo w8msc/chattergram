@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'macros.dart';
+import 'native.dart';
 
 final _callPattern = RegExp(r'^[A-Za-z0-9 ]{1,9}$');
 final _gridPattern = RegExp(
@@ -136,6 +137,14 @@ class Settings {
   /// It plays on the phone's own speaker, never on the radio's output.
   bool callAlert = true;
 
+  /// Debugging mode: explain each reception (signal quality, level,
+  /// likely causes) and record receptions (AppState.recordingsDir) as
+  /// [recordMode] says, keeping at most [maxRecordings] and [maxMegabytes].
+  bool debugMode = false;
+  RecordingMode recordMode = RecordingMode.failed;
+  int maxRecordings = 200;
+  int maxMegabytes = 100;
+
   /// Band plan (US/ARRL or IARU Region 1), band and dial frequency for the
   /// main screen's presets and the ADIF log's BAND and FREQ.
   bool iaruPlan = false;
@@ -178,6 +187,13 @@ class Settings {
       ..inputDevice = p.getString('inputDevice') ?? ''
       ..outputDevice = p.getString('outputDevice') ?? ''
       ..callAlert = p.getBool('callAlert') ?? true
+      ..debugMode = p.getBool('debugMode') ?? false
+      ..recordMode = RecordingMode.values.firstWhere(
+        (m) => m.name == p.getString('recordMode'),
+        orElse: () => RecordingMode.failed,
+      )
+      ..maxRecordings = p.getInt('maxRecordings') ?? 200
+      ..maxMegabytes = p.getInt('maxMegabytes') ?? 100
       ..showWaterfall = p.getBool('showWaterfall') ?? true;
     // "ANONYMOUS" was Rattlegram's placeholder, not a call sign.
     if (!validCallSign(s.callSign) || s.callSign == 'ANONYMOUS') {
@@ -233,6 +249,10 @@ class Settings {
     await p.setString('inputDevice', inputDevice);
     await p.setString('outputDevice', outputDevice);
     await p.setBool('callAlert', callAlert);
+    await p.setBool('debugMode', debugMode);
+    await p.setString('recordMode', recordMode.name);
+    await p.setInt('maxRecordings', maxRecordings);
+    await p.setInt('maxMegabytes', maxMegabytes);
     await p.setString(
       'macros',
       jsonEncode([for (final m in macros) m.toJson()]),

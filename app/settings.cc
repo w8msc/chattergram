@@ -84,6 +84,8 @@ int Settings::min_carrier() const {
 }
 
 void Settings::sanitize() {
+	recording_limits.max_files = std::clamp(recording_limits.max_files, kMinRecordings, kMaxRecordings);
+	recording_limits.max_megabytes = std::clamp(recording_limits.max_megabytes, kMinRecordingMb, kMaxRecordingMb);
 	Settings defaults;
 	call_sign = call_sign.trimmed().toUpper();
 	// "ANONYMOUS" was the placeholder of earlier builds and Rattlegram, not a
@@ -137,6 +139,13 @@ Settings Settings::load() {
 	r.fancy_header = s.value("fancyHeader", r.fancy_header).toBool();
 	r.keep_awake = s.value("keepAwake", r.keep_awake).toBool();
 	r.call_alert = s.value("callAlert", r.call_alert).toBool();
+	s.beginGroup("debug");
+	r.debug_mode = s.value("enabled", r.debug_mode).toBool();
+	QString rec = s.value("record", "failed").toString();
+	r.recording = rec == "all" ? Recording::All : rec == "off" ? Recording::Off : Recording::Failed;
+	r.recording_limits.max_files = s.value("maxRecordings", r.recording_limits.max_files).toInt();
+	r.recording_limits.max_megabytes = s.value("maxMegabytes", r.recording_limits.max_megabytes).toInt();
+	s.endGroup();
 	r.alert_device = s.value("callAlertDevice").toString();
 	s.beginGroup("ptt");
 	PttMethod method = PttMethod::None;
@@ -181,6 +190,12 @@ void Settings::save() const {
 	s.setValue("fancyHeader", fancy_header);
 	s.setValue("keepAwake", keep_awake);
 	s.setValue("callAlert", call_alert);
+	s.beginGroup("debug");
+	s.setValue("enabled", debug_mode);
+	s.setValue("record", recording == Recording::All ? "all" : recording == Recording::Off ? "off" : "failed");
+	s.setValue("maxRecordings", recording_limits.max_files);
+	s.setValue("maxMegabytes", recording_limits.max_megabytes);
+	s.endGroup();
 	s.setValue("callAlertDevice", alert_device);
 	s.beginGroup("ptt");
 	s.setValue("method", ptt_method_name(ptt.method));
@@ -209,6 +224,10 @@ QString Settings::default_adif_path() {
 	return QDir(docs).filePath("ChatterGram/chattergram.adif");
 }
 
+QString Settings::recordings_dir() {
+	return QFileInfo(default_adif_path()).dir().filePath("Recordings");
+}
+
 QString Settings::adifPath() const {
 	return adif_path.isEmpty() ? default_adif_path() : adif_path;
 }
@@ -222,7 +241,9 @@ QString Settings::messageLogPath() const {
 }
 
 QString message_log_line(const LogEntry &e) {
-	QString line = e.time.toUTC().toString("yyyy-MM-dd HH:mm:ss") + "Z  " + (e.call.isEmpty() ? "-" : e.call) + "  " + e.info;
+	QString info = e.info;
+	info.replace("\n", "\n    ");
+	QString line = e.time.toUTC().toString("yyyy-MM-dd HH:mm:ss") + "Z  " + (e.call.isEmpty() ? "-" : e.call) + "  " + info;
 	if (!e.text.isEmpty()) {
 		QString body = e.text;
 		body.replace("\r\n", "\n").replace('\r', '\n').replace("\n", "\n    ");

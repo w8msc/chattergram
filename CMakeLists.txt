@@ -94,6 +94,8 @@ add_library(chattergram_core STATIC
 	core/modem.hh
 	core/operator_notice.cc
 	core/operator_notice.hh
+	core/rx_diagnostics.cc
+	core/rx_diagnostics.hh
 	core/wav.cc
 	core/wav.hh)
 target_include_directories(chattergram_core PUBLIC core)
@@ -169,6 +171,9 @@ if(CHATTERGRAM_BUILD_TESTS)
 	add_executable(roundtrip tests/roundtrip.cc)
 	target_link_libraries(roundtrip PRIVATE chattergram_core)
 	add_test(NAME roundtrip COMMAND roundtrip)
+	add_executable(rx_diagnostics_tests tests/rx_diagnostics_tests.cc)
+	target_link_libraries(rx_diagnostics_tests PRIVATE chattergram_core)
+	add_test(NAME rx_diagnostics_tests COMMAND rx_diagnostics_tests)
 	add_executable(adif_tests tests/adif_tests.cc)
 	target_link_libraries(adif_tests PRIVATE chattergram_core)
 	add_test(NAME adif_tests COMMAND adif_tests)

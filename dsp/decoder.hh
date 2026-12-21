@@ -2,6 +2,11 @@
 Decoder for COFDMTV
 
 Copyright 2022 Ahmet Inan <inan@aicodix.de>
+
+ChatterGram change (not in Rattlegram): the decoder keeps the received
+constellation points of the preamble and payload, read with points(), so
+that core/rx_diagnostics can explain why a transmission did not decode.
+Decoding itself is unchanged. Marked "ChatterGram" below.
 */
 
 #pragma once
@@ -54,6 +59,11 @@ struct DecoderInterface {
 
 	virtual int rate() = 0;
 
+	// ChatterGram: copies the last preamble's differential BPSK points
+	// (255 complex values as re, im pairs) and the payload's QPSK points
+	// after phase compensation (4 symbols x 256 carriers, as re, im pairs).
+	virtual void points(float *preamble, float *payload) = 0;
+
 	virtual ~DecoderInterface() = default;
 };
 
@@ -100,6 +110,7 @@ class Decoder : public DecoderInterface {
 	CODE::OrderedStatisticsDecoder<255, 71, 2> osd;
 	PolarDecoder<code_type> polar;
 	cmplx temp[extended_length], freq[symbol_length], prev[pay_car_cnt], cons[pay_car_cnt];
+	cmplx pre_points[pre_seq_len], pay_points[symbol_count * pay_car_cnt]; // ChatterGram
 	float power[spectrum_width]{}, index[pay_car_cnt]{}, phase[pay_car_cnt]{};
 	code_type code[code_len];
 	int8_t generator[255 * 71];
@@ -255,6 +266,8 @@ class Decoder : public DecoderInterface {
 		float pre = precision();
 		for (int i = 0; i < pay_car_cnt; ++i)
 			mod_soft(code + mod_bits * (symbol_number * pay_car_cnt + i), cons[i], pre);
+		for (int i = 0; i < pay_car_cnt; ++i)
+			pay_points[symbol_number * pay_car_cnt + i] = cons[i]; // ChatterGram
 	}
 
 	int preamble() {
@@ -267,7 +280,9 @@ class Decoder : public DecoderInterface {
 		for (int i = 0; i < pre_seq_len; ++i)
 			freq[bin(i + pre_seq_off)] *= nrz(seq());
 		for (int i = 0; i < pre_seq_len; ++i)
-			PhaseShiftKeying<2, cmplx, int8_t>::soft(soft + i, demod_or_erase(freq[bin(i + pre_seq_off)], freq[bin(i - 1 + pre_seq_off)]), 32);
+			pre_points[i] = demod_or_erase(freq[bin(i + pre_seq_off)], freq[bin(i - 1 + pre_seq_off)]); // ChatterGram
+		for (int i = 0; i < pre_seq_len; ++i)
+			PhaseShiftKeying<2, cmplx, int8_t>::soft(soft + i, pre_points[i], 32);
 		if (!osd(data, soft, generator))
 			return STATUS_FAIL;
 		uint64_t md = 0;
@@ -313,6 +328,17 @@ public:
 		*cfo = staged_cfo_rad * (RATE / Const::TwoPi());
 		*mode = staged_mode;
 		base37(call, staged_call, 9);
+	}
+
+	void points(float *preamble, float *payload) final { // ChatterGram
+		for (int i = 0; i < pre_seq_len; ++i) {
+			preamble[2 * i] = pre_points[i].real();
+			preamble[2 * i + 1] = pre_points[i].imag();
+		}
+		for (int i = 0; i < symbol_count * pay_car_cnt; ++i) {
+			payload[2 * i] = pay_points[i].real();
+			payload[2 * i + 1] = pay_points[i].imag();
+		}
 	}
 
 	int fetch(uint8_t *payload) final {

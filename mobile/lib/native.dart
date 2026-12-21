@@ -20,6 +20,7 @@ enum EngineEventType {
   unsupported(4),
   preambleFail(5),
   heapError(6),
+  audioSaved(7),
   txStarted(100),
   txEnded(101),
   listening(102),
@@ -45,6 +46,9 @@ class EngineEvent {
     this.mode = 0,
     this.cfo = 0,
     this.flippedBits = 0,
+    this.summary = '',
+    this.hints = const [],
+    this.failed = false,
   });
 
   final EngineEventType type;
@@ -53,6 +57,14 @@ class EngineEvent {
   final int mode;
   final double cfo;
   final int flippedBits;
+
+  /// Why a reception did (not) decode (core/rx_diagnostics): one line of
+  /// measurements, and the likely causes.
+  final String summary;
+  final List<String> hints;
+
+  /// audioSaved: the recording is of a failed reception.
+  final bool failed;
 
   String get text => utf8.decode(payload, allowMalformed: true);
 }
@@ -72,6 +84,27 @@ final class _CgEvent extends Struct {
   external Array<Uint8> callSign;
   @Array(256)
   external Array<Uint8> payload;
+  @Array(256)
+  external Array<Uint8> summary;
+  @Array(1024)
+  external Array<Uint8> hints;
+  @Int32()
+  external int failed;
+}
+
+/// Which receptions are recorded (cg_set_recording).
+enum RecordingMode { off, failed, all }
+
+/// The input level of the last 100 ms (cg_input_level).
+class InputLevel {
+  const InputLevel(this.peakDbfs, this.rmsDbfs, this.clipping);
+
+  final double peakDbfs;
+  final double rmsDbfs;
+  final bool clipping;
+
+  /// -120 dBFS while muted after a transmission.
+  bool get muted => peakDbfs <= -119;
 }
 
 String _cString(Array<Uint8> a, int max) {
@@ -103,6 +136,16 @@ class _Lib {
             int Function(Pointer<Uint8>, int, Pointer<Utf8>, int, int, int)
           >('cg_transmit'),
       abort = l.lookupFunction<Void Function(), void Function()>('cg_abort'),
+      inputLevel = l
+          .lookupFunction<
+            Int32 Function(Pointer<Float>, Pointer<Float>),
+            int Function(Pointer<Float>, Pointer<Float>)
+          >('cg_input_level'),
+      setRecording = l
+          .lookupFunction<
+            Void Function(Pointer<Utf8>, Int32, Int32, Int32),
+            void Function(Pointer<Utf8>, int, int, int)
+          >('cg_set_recording'),
       poll = l
           .lookupFunction<
             Int32 Function(Pointer<_CgEvent>),
@@ -225,6 +268,8 @@ class _Lib {
   final int Function(Pointer<Uint8>, int, Pointer<Utf8>, int, int, int)
   transmit;
   final void Function() abort;
+  final int Function(Pointer<Float>, Pointer<Float>) inputLevel;
+  final void Function(Pointer<Utf8>, int, int, int) setRecording;
   final int Function(Pointer<_CgEvent>) poll;
   final int Function(Pointer<Uint32>, Pointer<Uint64>) spectrogram;
   final int Function(Pointer<Uint8>, int, Pointer<Int32>, Pointer<Int32>, int)
@@ -439,6 +484,32 @@ class ModemEngine {
   }
 
   void abort() => _lib.abort();
+
+  final Pointer<Float> _peak = calloc<Float>(), _rms = calloc<Float>();
+
+  /// The input level now; null if the engine is not running.
+  InputLevel? inputLevel() {
+    final clip = _lib.inputLevel(_peak, _rms);
+    if (clip < 0) return null;
+    return InputLevel(_peak.value, _rms.value, clip == 1);
+  }
+
+  /// Records receptions ([mode]) to WAV files in [dir]; the oldest are
+  /// deleted beyond [maxFiles] recordings or [maxMegabytes]. An empty
+  /// [dir] turns it off.
+  void setRecording(
+    String dir,
+    RecordingMode mode, {
+    int maxFiles = 200,
+    int maxMegabytes = 100,
+  }) {
+    final d = dir.toNativeUtf8();
+    try {
+      _lib.setRecording(d, mode.index, maxFiles, maxMegabytes);
+    } finally {
+      calloc.free(d);
+    }
+  }
 
   /// Appends [r] to the ADIF log at [path] (created with a header if new).
   /// Returns null, or the reason it failed.
@@ -676,6 +747,12 @@ class ModemEngine {
           mode: e.mode,
           cfo: e.cfo,
           flippedBits: e.flippedBits,
+          summary: _cString(e.summary, 256),
+          hints: _cString(
+            e.hints,
+            1024,
+          ).split('\n').where((h) => h.isNotEmpty).toList(),
+          failed: e.failed != 0,
         ),
       );
     }

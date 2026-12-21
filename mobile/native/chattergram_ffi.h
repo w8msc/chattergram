@@ -35,6 +35,7 @@ enum {
 	CG_UNSUPPORTED = 4,
 	CG_PREAMBLE_FAIL = 5,
 	CG_HEAP_ERROR = 6,
+	CG_AUDIO_SAVED = 7,  // a reception was recorded; its path in payload
 	// Engine status.
 	CG_TX_STARTED = 100,
 	CG_TX_ENDED = 101,   // after every cg_transmit(), also when it failed
@@ -54,6 +55,13 @@ typedef struct {
 	float cfo;
 	char call_sign[16];   // NUL terminated
 	char payload[256];    // payload_len bytes, NUL terminated
+	// Why a reception did (not) decode (core/rx_diagnostics), for
+	// CG_RECEIVED, CG_DECODE_FAILED and CG_PREAMBLE_FAIL: one line of
+	// measurements, and the likely causes one per line. NUL terminated,
+	// empty when there is nothing to say.
+	char summary[256];
+	char hints[1024];
+	int32_t failed;       // CG_AUDIO_SAVED: 1 if the reception failed
 } cg_event;
 
 // Starts the engine at the given sample rate (48000 is a good default),
@@ -80,6 +88,18 @@ CG_EXPORT void cg_abort(void);
 
 // Returns 1 and fills `out` if an event is waiting, otherwise 0.
 CG_EXPORT int32_t cg_poll(cg_event *out);
+
+// The input level of the last 100 ms in dBFS (-120 while muted after a
+// transmission). Returns 1 if the input clipped in the last second, 0 if
+// not, -1 if the engine is not running.
+CG_EXPORT int32_t cg_input_level(float *peak_dbfs, float *rms_dbfs);
+
+// Records receptions to WAV files in `dir`, each announced by
+// CG_AUDIO_SAVED: mode CG_RECORD_FAILED or CG_RECORD_ALL. The oldest are
+// deleted beyond max_files recordings or max_megabytes. An empty or NULL
+// dir, or CG_RECORD_OFF, turns it off. Kept for engines started later.
+enum { CG_RECORD_OFF = 0, CG_RECORD_FAILED = 1, CG_RECORD_ALL = 2 };
+CG_EXPORT void cg_set_recording(const char *dir, int32_t mode, int32_t max_files, int32_t max_megabytes);
 
 // Copies the waterfall (CG_SPECTROGRAM_WIDTH x CG_SPECTROGRAM_HEIGHT pixels,
 // 0xAARRGGBB) if it changed since *serial; returns 1 then and updates *serial.

@@ -6,7 +6,9 @@ Preferences: call sign, transmit, receive and PTT settings
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QHBoxLayout>
@@ -19,6 +21,7 @@ Preferences: call sign, transmit, receive and PTT settings
 #include <QSpinBox>
 #include <QStandardItemModel>
 #include <QTabWidget>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include "adif.hh"
@@ -90,6 +93,7 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	QVBoxLayout *audio_page = page(tr("Audio"));
 	QVBoxLayout *ptt_page = page(tr("PTT"));
 	QVBoxLayout *appearance_page = page(tr("Appearance"));
+	QVBoxLayout *debug_page = page(tr("Debugging"));
 	{
 		auto *box = new QGroupBox(tr("Appearance"), this);
 		auto *form = new QFormLayout(box);
@@ -203,6 +207,58 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	update_alert();
 	audio_page->addWidget(rx);
 	audio_page->addWidget(alert);
+
+	{
+		auto *box = new QGroupBox(tr("Debugging"), this);
+		auto *form = new QFormLayout(box);
+		debug_mode = new QCheckBox(tr("Debugging mode"), box);
+		debug_mode->setChecked(s.debug_mode);
+		debug_mode->setToolTip(tr("Explains each reception in the Messages pane: why it failed to decode "
+			"(signal-to-noise ratio, input level, likely causes), and the SNR of messages that did "
+			"decode. Also records receptions as WAV files, to look into later with "
+			"chattergram-cli decode -v FILE."));
+		form->addRow(QString(), debug_mode);
+		recording = new QComboBox(box);
+		recording->addItem(tr("Failed receptions"), int(Recording::Failed));
+		recording->addItem(tr("All receptions"), int(Recording::All));
+		recording->addItem(tr("Nothing"), int(Recording::Off));
+		recording->setCurrentIndex(recording->findData(int(s.recording)));
+		recording->setToolTip(tr("Each recording holds one transmission and half a second around it, "
+			"usually at 8 kHz: about 50-100 KB."));
+		auto *record_row = new QHBoxLayout;
+		record_row->addWidget(recording, 1);
+		auto *open_recordings = new QPushButton(tr("Open Folder"), box);
+		open_recordings->setToolTip(Settings::recordings_dir());
+		connect(open_recordings, &QPushButton::clicked, this, [] {
+			QDir().mkpath(Settings::recordings_dir());
+			QDesktopServices::openUrl(QUrl::fromLocalFile(Settings::recordings_dir()));
+		});
+		record_row->addWidget(open_recordings);
+		form->addRow(tr("Record:"), record_row);
+		max_recordings = new QSpinBox(box);
+		max_recordings->setRange(kMinRecordings, kMaxRecordings);
+		max_recordings->setValue(s.recording_limits.max_files);
+		max_recordings->setSuffix(tr(" recordings"));
+		form->addRow(tr("Keep at most:"), max_recordings);
+		max_megabytes = new QSpinBox(box);
+		max_megabytes->setRange(kMinRecordingMb, kMaxRecordingMb);
+		max_megabytes->setValue(s.recording_limits.max_megabytes);
+		max_megabytes->setSuffix(tr(" MB"));
+		max_megabytes->setToolTip(tr("When either limit is reached, the oldest recordings are deleted."));
+		form->addRow(tr("Use at most:"), max_megabytes);
+		auto update = [this] {
+			bool on = debug_mode->isChecked();
+			bool rec = on && recording->currentData().toInt() != int(Recording::Off);
+			recording->setEnabled(on);
+			max_recordings->setEnabled(rec);
+			max_megabytes->setEnabled(rec);
+		};
+		connect(debug_mode, &QCheckBox::toggled, this, update);
+		connect(recording, &QComboBox::currentIndexChanged, this, update);
+		update();
+		debug_page->addWidget(box);
+		debug_page->addStretch(1);
+	}
 
 	{
 		auto *box = new QGroupBox(tr("Push to Talk"), this);
@@ -445,6 +501,10 @@ Settings SettingsDialog::settings() const {
 	s.fancy_header = fancy->isChecked();
 	s.keep_awake = keep_awake->isChecked();
 	s.call_alert = call_alert->isChecked();
+	s.debug_mode = debug_mode->isChecked();
+	s.recording = static_cast<Recording>(recording->currentData().toInt());
+	s.recording_limits.max_files = max_recordings->value();
+	s.recording_limits.max_megabytes = max_megabytes->value();
 	s.alert_device = alert_device->currentData().toString();
 	s.input.device = in_device->currentData().toString();
 	s.input.rate = in_rate->currentData().toInt();

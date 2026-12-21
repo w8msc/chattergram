@@ -42,6 +42,12 @@ struct Command {
 	EncoderSettings settings;
 };
 
+struct RecordingSettings {
+	std::string dir;
+	Recording mode = Recording::Off;
+	RecordingLimits limits;
+};
+
 void copy_text(char *dst, size_t size, std::string_view src) {
 	size_t n = std::min(src.size(), size - 1);
 	std::memcpy(dst, src.data(), n);
@@ -75,6 +81,18 @@ public:
 		out = events.front();
 		events.pop_front();
 		return true;
+	}
+
+	int input_level(float &peak, float &rms) const {
+		peak = level_peak;
+		rms = level_rms;
+		return level_clipping ? 1 : 0;
+	}
+
+	void set_recording(const RecordingSettings &r) {
+		std::lock_guard<std::mutex> lock(mutex);
+		recording = r;
+		capture_changed = true;
 	}
 
 	bool copy_spectrogram(uint32_t *pixels, uint64_t &serial) {
@@ -111,6 +129,12 @@ private:
 		copy_text(e.call_sign, sizeof e.call_sign, ev.call_sign);
 		e.payload_len = int32_t(std::min(ev.payload.size(), sizeof e.payload - 1));
 		copy_text(e.payload, sizeof e.payload, ev.payload);
+		copy_text(e.summary, sizeof e.summary, diagnosis_summary(ev));
+		std::string hints;
+		for (const auto &h : diagnosis_hints(ev))
+			hints += (hints.empty() ? "" : "\n") + h;
+		copy_text(e.hints, sizeof e.hints, hints);
+		e.failed = ev.failed ? 1 : 0;
 		emit(e);
 	}
 
@@ -121,6 +145,7 @@ private:
 			return;
 		}
 		decoder = Decoder::create(rate);
+		apply_capture_dir(true);
 		if (!audio.start_capture(input_device, rate, 1, err, note)) {
 			status(CG_ERROR, err);
 		} else {
@@ -193,11 +218,13 @@ private:
 			audio.drain_capture();
 			// Start from a clean state so a half-heard echo can't linger.
 			decoder = Decoder::create(rate);
+			apply_capture_dir(true);
 			spectrum_symbols = 0;
 			status(CG_LISTENING);
 		}
 		if (!decoder)
 			return;
+		apply_capture_dir(false);
 		for (;;) {
 			size_t n = audio.read_capture(buffer.data(), buffer.size());
 			if (n == 0)
@@ -214,6 +241,31 @@ private:
 				}
 			}
 		}
+		if (muted) {
+			level_peak = -120;
+			level_rms = -120;
+			level_clipping = false;
+		} else {
+			InputLevel l = decoder->input_level();
+			level_peak = l.peak_dbfs;
+			level_rms = l.rms_dbfs;
+			level_clipping = l.clipping;
+		}
+	}
+
+	// Gives the decoder the recordings folder: a new decoder always, the
+	// current one when the folder changed.
+	void apply_capture_dir(bool fresh) {
+		RecordingSettings r;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			if (!fresh && !capture_changed)
+				return;
+			capture_changed = false;
+			r = recording;
+		}
+		if (decoder)
+			decoder->set_recording(r.dir, r.mode, r.limits);
 	}
 
 	const int rate;
@@ -230,8 +282,12 @@ private:
 	uint64_t spectrum_symbols = 0;
 	std::vector<uint32_t> spectrum, spectrogram;
 
-	// Shared, under mutex.
+	// Shared: atomics, or under mutex.
+	std::atomic<float> level_peak{-120}, level_rms{-120};
+	std::atomic<bool> level_clipping{false};
 	std::mutex mutex;
+	RecordingSettings recording;
+	bool capture_changed = false;
 	std::deque<Command> commands;
 	std::deque<cg_event> events;
 	std::vector<uint32_t> shared_spectrogram;
@@ -240,6 +296,7 @@ private:
 
 std::mutex engine_mutex;
 Engine *engine = nullptr;
+RecordingSettings recording;  // under engine_mutex, for engines started later
 
 }
 
@@ -258,7 +315,24 @@ int32_t cg_start_devices(int32_t rate, const char *input_device, const char *out
 	// Replace it so the microphone is reopened for the new one.
 	delete engine;
 	engine = new Engine(rate, input_device ? input_device : "", output_device ? output_device : "");
+	engine->set_recording(recording);
 	return 0;
+}
+
+int32_t cg_input_level(float *peak_dbfs, float *rms_dbfs) {
+	std::lock_guard<std::mutex> lock(engine_mutex);
+	if (!engine || !peak_dbfs || !rms_dbfs)
+		return -1;
+	return engine->input_level(*peak_dbfs, *rms_dbfs);
+}
+
+void cg_set_recording(const char *dir, int32_t mode, int32_t max_files, int32_t max_megabytes) {
+	std::lock_guard<std::mutex> lock(engine_mutex);
+	recording.dir = dir ? dir : "";
+	recording.mode = mode == CG_RECORD_ALL ? Recording::All : mode == CG_RECORD_FAILED ? Recording::Failed : Recording::Off;
+	recording.limits = {max_files, max_megabytes};
+	if (engine)
+		engine->set_recording(recording);
 }
 
 void cg_stop(void) {

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'app_state.dart';
 import 'audio_devices.dart';
+import 'native.dart';
 import 'settings.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -37,6 +38,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late String _input = widget.state.settings.inputDevice;
   late String _output = widget.state.settings.outputDevice;
   late bool _callAlert = widget.state.settings.callAlert;
+  late bool _debugMode = widget.state.settings.debugMode;
+  late RecordingMode _recordMode = widget.state.settings.recordMode;
+  late int _maxRecordings = widget.state.settings.maxRecordings;
+  late int _maxMegabytes = widget.state.settings.maxMegabytes;
+
+  bool get _recording => _debugMode && _recordMode != RecordingMode.off;
+
+  /// The offered limits, with the saved one if it is not among them.
+  static List<int> _choices(List<int> offered, int current) =>
+      ({...offered, current}.toList()..sort());
   List<AudioDeviceInfo> _devices = const [];
   StreamSubscription<void>? _deviceChanges;
 
@@ -104,7 +115,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ..appearance = _appearance
       ..inputDevice = _input
       ..outputDevice = _output
-      ..callAlert = _callAlert;
+      ..callAlert = _callAlert
+      ..debugMode = _debugMode
+      ..recordMode = _recordMode
+      ..maxRecordings = _maxRecordings
+      ..maxMegabytes = _maxMegabytes;
     await widget.state.saveSettings();
     if (!mounted) return;
     Navigator.pop(context);
@@ -312,9 +327,87 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     setState(() => _appearance = v ?? _appearance),
               ),
             ),
+            const SizedBox(height: 24),
+            Text('Debugging', style: Theme.of(context).textTheme.titleMedium),
+            SwitchListTile(
+              key: const ValueKey('debugMode'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Debugging mode'),
+              subtitle: const Text(
+                'Explains why a reception failed (signal quality, level, '
+                'likely causes) and records receptions to share from the menu',
+              ),
+              value: _debugMode,
+              onChanged: (v) => setState(() => _debugMode = v),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              enabled: _debugMode,
+              title: const Text('Record'),
+              trailing: DropdownButton<RecordingMode>(
+                key: const ValueKey('recordMode'),
+                value: _recordMode,
+                items: const [
+                  DropdownMenuItem(
+                    value: RecordingMode.failed,
+                    child: Text('Failed receptions'),
+                  ),
+                  DropdownMenuItem(
+                    value: RecordingMode.all,
+                    child: Text('All receptions'),
+                  ),
+                  DropdownMenuItem(
+                    value: RecordingMode.off,
+                    child: Text('Nothing'),
+                  ),
+                ],
+                onChanged: _debugMode
+                    ? (v) => setState(() => _recordMode = v ?? _recordMode)
+                    : null,
+              ),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              enabled: _recording,
+              title: const Text('Keep at most'),
+              trailing: DropdownButton<int>(
+                key: const ValueKey('maxRecordings'),
+                value: _maxRecordings,
+                items: [
+                  for (final n in _choices(recordingChoices, _maxRecordings))
+                    DropdownMenuItem(value: n, child: Text('$n recordings')),
+                ],
+                onChanged: _recording
+                    ? (v) =>
+                          setState(() => _maxRecordings = v ?? _maxRecordings)
+                    : null,
+              ),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              enabled: _recording,
+              title: const Text('Use at most'),
+              subtitle: const Text('The oldest recordings go first'),
+              trailing: DropdownButton<int>(
+                key: const ValueKey('maxMegabytes'),
+                value: _maxMegabytes,
+                items: [
+                  for (final n in _choices(megabyteChoices, _maxMegabytes))
+                    DropdownMenuItem(value: n, child: Text('$n MB')),
+                ],
+                onChanged: _recording
+                    ? (v) => setState(() => _maxMegabytes = v ?? _maxMegabytes)
+                    : null,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 }
+
+/// Recording limits offered in Settings → Debugging. Each recording is
+/// about 50-100 KB.
+const recordingChoices = [20, 50, 100, 200, 500, 1000, 5000];
+const megabyteChoices = [10, 25, 50, 100, 250, 500, 1000];

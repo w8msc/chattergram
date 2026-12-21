@@ -1,5 +1,6 @@
 /*
-Spectrum line plot above a scrolling waterfall
+Spectrum line plot above a scrolling waterfall, with the input level
+meter at its right
 */
 
 #pragma once
@@ -21,6 +22,9 @@ public:
 public slots:
 	void setImages(const QImage &spectrum, const QImage &spectrogram);
 
+	// In dBFS; -120 = no input (muted while transmitting).
+	void setLevel(float peak_dbfs, float rms_dbfs, bool clipping);
+
 signals:
 	void visibilityChanged(bool visible);
 
@@ -33,9 +37,17 @@ protected:
 
 	QSize sizeHint() const override;
 
+	bool event(QEvent *e) override;
+
 private:
 	QImage spectrum_image;
 	QImage spectrogram_image;
+	float peak = -120, rms = -120;
+	bool clipping = false;
+
+	QRect meterRect() const;
+
+	QString levelText() const;
 };
 
 }
