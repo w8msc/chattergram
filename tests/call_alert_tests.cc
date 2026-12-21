@@ -34,6 +34,9 @@ int main() {
 		CHECK(!message_names_call(t, "W8MSC"), "false alarm: '%s'", t);
 	CHECK(message_names_call("hello w8msc", "w8msc"), "lower-case call");
 	CHECK(!message_names_call("anything", ""), "empty call matched");
+	CHECK(message_names_call("W8MSC de W1TEST", "W8MSC/P") && message_names_call("ve3/w8msc 73", "W8MSC/P"),
+		"own portable call not matched by its base call");
+	CHECK(!message_names_call("KW8MSC de W1TEST", "W8MSC/P"), "portable call matched a longer call");
 
 	std::vector<int16_t> mono = call_alert_sound(48000, 1);
 	CHECK(mono.size() == size_t(0.6 * 48000), "mono length %zu", mono.size());

@@ -151,6 +151,25 @@ void test_helpers() {
 	CHECK(!validate_call_sign("TOOLONGCALL").empty(), "10+ chars accepted");
 	CHECK(!validate_call_sign("N0-CALL").empty(), "dash accepted");
 
+	// Calls with a prefix or suffix: accepted, the base call goes on the air.
+	for (auto [call, header] : std::vector<std::pair<const char *, const char *>>{
+		     {"W8MSC", "W8MSC"}, {"n0 call", "n0 call"}, {"W8MSC/P", "W8MSC"}, {"W8MSC/QRP", "W8MSC"},
+		     {"VE3/W8MSC", "W8MSC"}, {"KH6/W1AW/P", "W1AW"}, {"W1AW/4", "W1AW"}, {"w8msc/m", "w8msc"},
+		     {"VE3/W8MSC/QRP", "W8MSC"}}) {
+		CHECK(validate_call_sign(call).empty(), "%s rejected: %s", call, validate_call_sign(call).c_str());
+		CHECK(header_call_sign(call) == header, "%s: header '%s', expected %s", call,
+			header_call_sign(call).c_str(), header);
+	}
+	CHECK(same_station("W8MSC", "w8msc/p") && same_station("VE3/W8MSC", "W8MSC/M") && same_station("W1AW", "W1AW"),
+		"same station not matched");
+	CHECK(!same_station("W8MSC", "W1AW") && !same_station("", "") && !same_station("W8MSC", "W8MSC//P"),
+		"different stations matched");
+	for (const char *bad : {"/P", "W8MSC/", "W8MSC//P", "/", "W8MSC /P", "W8MSC/P X", "VE3/W8MSCABCDE",
+		     "VE3/W8MSC/QRP/MM", "N0-CALL/P"}) {
+		CHECK(!validate_call_sign(bad).empty(), "%s accepted", bad);
+		CHECK(header_call_sign(bad).empty(), "%s: header '%s' for an invalid call", bad, header_call_sign(bad).c_str());
+	}
+
 	std::string euro(85, 'x');
 	euro += "\xE2\x82\xAC"; // €, straddles nothing yet
 	std::string big(169, 'a');
@@ -261,6 +280,14 @@ int main() {
 	expect_message(8000, text(50), clean, Channel::Right, 16, "right");
 	expect_message(8000, text(50), clean, Channel::Sum, 16, "sum");
 	expect_message(8000, text(50), clean, Channel::Analytic, 16, "analytic");
+
+	// A call with a prefix or suffix goes out as its base call.
+	for (const char *call : {"VE3/W8MSC", "W8MSC/P"}) {
+		auto evs = run(8000, "portable", call, clean, Channel::Mono);
+		const Event *rx = find(evs, Event::Type::Received);
+		CHECK(rx && rx->payload == "portable" && rx->call_sign == "W8MSC", "%s: received as '%s'", call,
+			rx ? rx->call_sign.c_str() : "(nothing)");
+	}
 
 	// Fancy header and no leading noise must not disturb decoding.
 	{

@@ -25,6 +25,9 @@ namespace chattergram {
 constexpr int kPayloadMax = 170;
 // Longest call sign that fits into the 55 bit base37 field.
 constexpr int kCallSignMax = 9;
+// Longest call sign accepted as typed, with a prefix or suffix such as
+// VE3/W8MSC/QRP; only the base call goes into the header (header_call_sign).
+constexpr int kStationCallMax = 15;
 
 constexpr int kSpectrumWidth = 360;
 constexpr int kSpectrumHeight = 128;
@@ -51,10 +54,22 @@ bool rate_supported(int rate);
 // Frames produced by one Encoder::produce() call at the given rate.
 int frames_per_symbol(int rate);
 
-// Returns an empty string when the call sign can be transmitted, otherwise
-// a human readable reason why not. Valid: 1..9 chars of [0-9A-Za-z ],
-// not all spaces.
+// Returns an empty string when the call sign can be used, otherwise a
+// human readable reason why not. Valid: 1..15 chars of [0-9A-Za-z /], not
+// all spaces. A call with a slash (W8MSC/P, VE3/W8MSC, KH6/W1AW/P) has
+// no spaces or empty parts, and its base call fits the header: at most 9.
 std::string validate_call_sign(std::string_view call_sign);
+
+// What goes into the transmission header, which holds only [0-9A-Z ] and
+// at most 9 characters: the call itself when it has no slash, otherwise
+// its base call, the longest part with a digit (W8MSC for W8MSC/P and
+// VE3/W8MSC; the earlier part on a tie). Empty if the call is invalid.
+std::string header_call_sign(std::string_view call_sign);
+
+// True if both calls name the same station as the header would show it:
+// W8MSC, w8msc, W8MSC/P and VE3/W8MSC all match. False if either is
+// invalid or empty.
+bool same_station(std::string_view a, std::string_view b);
 
 // Returns the longest prefix of message that fits into kPayloadMax bytes
 // without splitting a UTF-8 sequence.
@@ -84,8 +99,10 @@ public:
 
 	int frames_per_symbol() const;
 
-	// An empty message transmits a ping. Returns false (and does not
-	// configure) if the call sign is invalid or the message is too long.
+	// An empty message transmits a ping. The header carries
+	// header_call_sign(call_sign), so W8MSC/P goes out as W8MSC. Returns
+	// false (and does not configure) if the call sign is invalid or the
+	// message is too long.
 	bool configure(std::string_view message, std::string_view call_sign, const EncoderSettings &settings = {});
 
 	// Writes frames_per_symbol() * channel_count(channel) samples.

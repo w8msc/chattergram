@@ -505,6 +505,17 @@ int32_t cg_valid_call(const char *call_sign) {
 	return call_sign && validate_call_sign(call_sign).empty() ? 1 : 0;
 }
 
+int32_t cg_header_call(const char *call_sign, char *out, int32_t size) {
+	std::string h = call_sign ? header_call_sign(call_sign) : std::string();
+	if (out && size > 0)
+		copy_text(out, size_t(size), h);
+	return int32_t(h.size());
+}
+
+int32_t cg_same_station(const char *a, const char *b) {
+	return a && b && same_station(a, b) ? 1 : 0;
+}
+
 int32_t cg_valid_grid(const char *grid) {
 	return grid && valid_gridsquare(grid) ? 1 : 0;
 }
