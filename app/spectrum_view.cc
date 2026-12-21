@@ -18,7 +18,7 @@ namespace chattergram {
 namespace {
 
 constexpr int kAxisHeight = 18;
-constexpr int kMeterWidth = 10;
+constexpr int kMeterWidth = 20;
 constexpr int kMeterGap = 4;
 // The meter shows -60..0 dBFS.
 constexpr float kMeterFloor = -60;

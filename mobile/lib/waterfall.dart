@@ -97,7 +97,7 @@ class _WaterfallState extends State<Waterfall> {
           message: levelText(_level),
           triggerMode: TooltipTriggerMode.tap,
           child: SizedBox(
-            width: 10,
+            width: 20,
             child: CustomPaint(painter: _LevelPainter(_level)),
           ),
         ),
