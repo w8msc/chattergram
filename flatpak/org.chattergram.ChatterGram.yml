@@ -16,6 +16,9 @@ finish-args:
   - --socket=pulseaudio
   # Push-to-talk: serial ports (RTS/DTR) and CM108 / AIOC hidraw devices.
   - --device=all
+  # The computer's location for the <GPS> macro (GeoClue); a GPS receiver
+  # on a serial port is covered by --device=all.
+  - --system-talk-name=org.freedesktop.GeoClue2
   # The ADIF log is appended to wherever the operator puts it.
   - --filesystem=home
   # Keeping the computer awake while the radio is in use (keep_awake.cc).

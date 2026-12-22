@@ -46,7 +46,8 @@ No Attribution; ChatterGram uses it under MIT No Attribution:
 
 ## Qt (LGPL-3.0)
 
-The graphical application uses the Qt toolkit (Qt Core, Gui and Widgets),
+The graphical application uses the Qt toolkit (Qt Core, Gui, Widgets and,
+where available, Positioning),
 Copyright (C) The Qt Company Ltd. and other contributors, under the GNU
 Lesser General Public License version 3:
 https://www.gnu.org/licenses/lgpl-3.0.html

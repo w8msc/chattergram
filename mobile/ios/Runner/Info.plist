@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>ChatterGram puts your position into messages only where a macro uses the &lt;GPS&gt; tag.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>ChatterGram listens to your radio through the microphone or audio input to decode messages.</string>
 	<key>UIApplicationSceneManifest</key>

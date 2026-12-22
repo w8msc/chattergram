@@ -35,6 +35,12 @@ private:
 
 	QString pttPort() const;
 
+	// Refills the GPS source list: the computer's location, then the serial
+	// ports, keeping `keep` selected.
+	void fillGpsPorts(const QString &keep);
+
+	QString gpsPort() const;
+
 	Settings base;
 	QLineEdit *call_sign;
 	QLabel *station_hint;
@@ -50,6 +56,7 @@ private:
 	QComboBox *in_device, *in_rate, *in_channel;
 	QComboBox *ptt_method, *ptt_port;
 	QSpinBox *ptt_gpio, *ptt_lead, *ptt_tail;
+	QComboBox *gps_port, *gps_baud;
 	QCheckBox *adif_log_messages, *adif_log_sent;
 	QLineEdit *adif_path, *my_grid, *message_log_path;
 	QDoubleSpinBox *radio_freq;

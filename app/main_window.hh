@@ -13,6 +13,7 @@ Main window: receive pane, transmit pane, macro buttons and waterfall
 
 #include "audio_engine.hh"
 #include "keep_awake.hh"
+#include "gps_source.hh"
 #include "macros.hh"
 #include "modem_worker.hh"
 #include "settings.hh"
@@ -178,6 +179,8 @@ private:
 
 	Settings settings;
 	QList<Macro> macros;
+	// Position for <GPS>; runs only while a macro uses it.
+	GpsSource *gps = nullptr;
 	QList<LogEntry> entries;
 	QThread worker_thread;
 	ModemWorker *worker;

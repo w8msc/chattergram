@@ -42,15 +42,19 @@ cp -R "$out/cmake/app/ChatterGram.app" "$app"
 # Only the plugins the app needs: macdeployqt's defaults drag in Qt PDF, QML
 # and the virtual keyboard.
 plugins=$("$qt/bin/qtpaths" --query QT_INSTALL_PLUGINS)
-for p in platforms/libqcocoa.dylib styles/libqmacstyle.dylib; do
+# position/libqtposition_cl: Core Location, the Mac's own position for <GPS>.
+for p in platforms/libqcocoa.dylib styles/libqmacstyle.dylib position/libqtposition_cl.dylib; do
+	[ -f "$plugins/$p" ] || continue # Qt built without Positioning
 	mkdir -p "$app/Contents/PlugIns/$(dirname $p)"
 	cp -L "$plugins/$p" "$app/Contents/PlugIns/$p"
 done
 chmod -R u+w "$app"
 log=$out/macdeployqt.log
-"$qt/bin/macdeployqt" "$app" -no-plugins \
-	-executable="$app/Contents/PlugIns/platforms/libqcocoa.dylib" \
-	-executable="$app/Contents/PlugIns/styles/libqmacstyle.dylib" >"$log" 2>&1 ||
+set --
+for f in "$app"/Contents/PlugIns/*/*.dylib; do
+	set -- "$@" -executable="$f"
+done
+"$qt/bin/macdeployqt" "$app" -no-plugins "$@" >"$log" 2>&1 ||
 	{ cat "$log" >&2; exit 1; }
 # macdeployqt exits 0 even when it can't find a library.
 if grep -q '^ERROR' "$log"; then

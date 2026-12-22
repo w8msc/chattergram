@@ -96,6 +96,24 @@ final class _CgEvent extends Struct {
 enum RecordingMode { off, failed, all }
 
 /// The input level of the last 100 ms (cg_input_level).
+/// A position fix for the `<GPS>` macro (see [ModemEngine.formatGga]).
+class GpsPosition {
+  const GpsPosition({
+    required this.latitude,
+    required this.longitude,
+    required this.time,
+    this.altitude,
+    this.satellites,
+    this.hdop,
+  });
+
+  final double latitude, longitude; // degrees, north and east positive
+  final DateTime time; // of the fix
+  final double? altitude; // metres above mean sea level, null if unknown
+  final int? satellites;
+  final double? hdop;
+}
+
 class InputLevel {
   const InputLevel(this.peakDbfs, this.rmsDbfs, this.clipping);
 
@@ -244,6 +262,31 @@ class _Lib {
             Int32 Function(Pointer<Utf8>, Pointer<Utf8>),
             int Function(Pointer<Utf8>, Pointer<Utf8>)
           >('cg_names_call'),
+      formatGga = l
+          .lookupFunction<
+            Int32 Function(
+              Double,
+              Double,
+              Int32,
+              Double,
+              Int32,
+              Double,
+              Int64,
+              Pointer<Uint8>,
+              Int32,
+            ),
+            int Function(
+              double,
+              double,
+              int,
+              double,
+              int,
+              double,
+              int,
+              Pointer<Uint8>,
+              int,
+            )
+          >('cg_format_gga'),
       callAlert = l
           .lookupFunction<
             Int32 Function(Pointer<Utf8>),
@@ -296,6 +339,18 @@ class _Lib {
   final int Function(double, Pointer<Uint8>, int) adifBand;
   final int Function(Pointer<Utf8>, Pointer<Uint8>, int) gridInMessage;
   final int Function(Pointer<Utf8>, Pointer<Utf8>) namesCall;
+  final int Function(
+    double,
+    double,
+    int,
+    double,
+    int,
+    double,
+    int,
+    Pointer<Uint8>,
+    int,
+  )
+  formatGga;
   final int Function(Pointer<Utf8>) callAlert;
   final void Function() callAlertStop;
   final int Function(Pointer<Utf8>) isCqCall;
@@ -581,6 +636,28 @@ class ModemEngine {
       return out.cast<Utf8>().toDartString();
     } finally {
       calloc.free(t);
+      calloc.free(out);
+    }
+  }
+
+  /// The NMEA 0183 GGA sentence for a position, for the `<GPS>` macro, from
+  /// core/nmea (the same as the desktop makes from the computer's location).
+  String formatGga(GpsPosition p) {
+    final out = calloc<Uint8>(128);
+    try {
+      _lib.formatGga(
+        p.latitude,
+        p.longitude,
+        p.altitude == null ? 0 : 1,
+        p.altitude ?? 0,
+        p.satellites ?? -1,
+        p.hdop ?? -1,
+        p.time.toUtc().millisecondsSinceEpoch,
+        out,
+        128,
+      );
+      return out.cast<Utf8>().toDartString();
+    } finally {
       calloc.free(out);
     }
   }

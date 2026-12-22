@@ -20,16 +20,23 @@ Optionally pass a path to save a screenshot of the main window.
 #include <QScrollBar>
 #include <QSettings>
 #include <QStandardItemModel>
+#include <QTabWidget>
 #include <QTextBlock>
 #include <QTextEdit>
 #include <QTimeZone>
+#include <QThread>
 #include <QTimer>
 
 #include <cmath>
 #include <cstdio>
 #include <utility>
 
+#include <fcntl.h>
+#include <unistd.h>
+
 #include "appearance.hh"
+#include "gps_source.hh"
+#include "serial_gps.hh"
 #include "macro_dialog.hh"
 #include "macros.hh"
 #include "rx_view.hh"
@@ -92,6 +99,21 @@ void test_macros() {
 	ctx.their_call.clear();
 	r = expand_macro("<CALL> de <MYCALL>", ctx);
 	CHECK(r.text == " de N0CALL" && r.missing == QStringList{"CALL"}, "missing CALL not reported");
+
+	// <GPS>: the current GGA sentence, or reported missing without a fix.
+	const QString gga = "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47";
+	ctx.gps = gga;
+	r = expand_macro("QTH <gps> de <MYCALL>", ctx);
+	CHECK(r.text == "QTH " + gga + " de N0CALL" && r.missing.isEmpty(), "GPS: '%s'", qPrintable(r.text));
+	ctx.gps.clear();
+	r = expand_macro("QTH <GPS>", ctx);
+	CHECK(r.text == "QTH " && r.missing == QStringList{"GPS"}, "missing GPS not reported");
+	CHECK(uses_gps_tag("pos <gps> k") && uses_gps_tag("<GPS>") && !uses_gps_tag("GPS <GPSX>") && !uses_gps_tag(""),
+		"uses_gps_tag");
+	bool listed = false;
+	for (const auto &t : macro_tags())
+		listed |= QString(t.tag) == "<GPS>";
+	CHECK(listed, "<GPS> not in the tag list");
 
 	auto d = default_macros();
 	CHECK(d.size() == kMacroCount && !d[0].empty() && d[kMacroCount - 1].empty(), "defaults wrong");
@@ -186,6 +208,58 @@ void test_ptt_settings() {
 	s.setValue("ptt/method", "bogus");
 	CHECK(Settings::load().ptt.method == PttMethod::None, "unknown PTT method not ignored");
 	s.remove("ptt");
+}
+
+void test_gps() {
+	Settings a;
+	CHECK(a.gps.port.isEmpty() && a.gps.baud == kGpsDefaultBaud, "GPS defaults");
+	a.gps.port = " /dev/ttyUSB0 ";
+	a.gps.baud = 1234;
+	a.sanitize();
+	CHECK(a.gps.port == "/dev/ttyUSB0" && a.gps.baud == kGpsDefaultBaud, "GPS sanitize: '%s' %d",
+		qPrintable(a.gps.port), a.gps.baud);
+	a.gps.baud = 4800;
+	a.save();
+	CHECK(Settings::load().gps == a.gps, "GPS settings round trip");
+	QSettings().remove("gps");
+
+	// A receiver on a pseudo-terminal, as if plugged into USB: read only
+	// while wanted.
+	int master = posix_openpt(O_RDWR | O_NOCTTY);
+	if (master < 0 || grantpt(master) != 0 || unlockpt(master) != 0) {
+		std::printf("no pseudo-terminal, skipping the GPS source check\n");
+		return;
+	}
+	GpsSettings g;
+	g.port = ptsname(master);
+	GpsSource source;
+	source.configure(g);
+	CHECK(source.currentGga().isEmpty() && source.status() == "GPS is off", "GPS read while not wanted");
+	source.setWanted(true);
+	const std::string fix = "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n";
+	CHECK(::write(master, fix.data(), fix.size()) == ssize_t(fix.size()), "write to pty");
+	for (int i = 0; i < 200 && source.currentGga().isEmpty(); ++i)
+		QThread::msleep(10);
+	CHECK(source.currentGga() + "\r\n" == QString::fromStdString(fix) && source.status().isEmpty(),
+		"GPS source: '%s' (%s)", qPrintable(source.currentGga()), qPrintable(source.status()));
+	source.setWanted(false);
+	CHECK(source.currentGga().isEmpty(), "GPS still read after stop");
+
+	// A port that does not exist says so.
+	g.port = "/dev/chattergram-no-such-gps";
+	source.configure(g);
+	source.setWanted(true);
+	CHECK(source.currentGga().isEmpty() && source.status().contains("cannot open"), "status '%s'",
+		qPrintable(source.status()));
+	::close(master);
+
+	// GPS has its own page in Settings, apart from PTT.
+	SettingsDialog dialog(Settings::load(), {"Default"}, {"Default"}, "test");
+	QStringList pages;
+	for (auto *tabs : dialog.findChildren<QTabWidget *>())
+		for (int i = 0; i < tabs->count(); ++i)
+			pages << tabs->tabText(i);
+	CHECK(pages.contains("PTT") && pages.contains("GPS"), "Settings pages: %s", qPrintable(pages.join(", ")));
 }
 
 void test_us_band_plan_only() {
@@ -453,6 +527,7 @@ int main(int argc, char **argv) {
 	test_macro_dialog();
 	test_message_log();
 	test_ptt_settings();
+	test_gps();
 	test_station_required();
 	test_operator_notice();
 	test_keep_awake();

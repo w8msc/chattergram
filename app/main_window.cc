@@ -102,6 +102,8 @@ QString normalize_qso_time(const QString &text) {
 
 MainWindow::MainWindow(QWidget *parent)
 	: QMainWindow(parent), settings(Settings::load()), macros(load_macros()) {
+	gps = new GpsSource(this);
+	gps->configure(settings.gps);
 	forget_saved_log();
 	apply_appearance(settings.appearance);
 	setWindowTitle(QApplication::applicationDisplayName());
@@ -453,6 +455,11 @@ void MainWindow::createMenus() {
 }
 
 void MainWindow::updateMacroButtons() {
+	// The GPS runs only while some macro uses <GPS>.
+	bool want_gps = false;
+	for (const Macro &m : macros)
+		want_gps |= uses_gps_tag(m.text);
+	gps->setWanted(want_gps);
 	for (int i = 0; i < kMacroCount; ++i) {
 		const Macro &m = macros[i];
 		QString label = m.label.isEmpty() ? (m.empty() ? QString() : m.text.left(10)) : m.label;
@@ -475,6 +482,7 @@ MacroContext MainWindow::macroContext() const {
 	ctx.my_grid = settings.my_grid;
 	ctx.their_call = other_call->text().trimmed();
 	ctx.last_message = last_message;
+	ctx.gps = gps->currentGga();
 	return ctx;
 }
 
@@ -485,8 +493,13 @@ void MainWindow::runMacro(int index) {
 		return;
 	}
 	MacroResult r = expand_macro(m.text, macroContext());
-	if (!r.missing.isEmpty())
-		setStatus(tr("Macro F%1: nothing to insert for %2").arg(index + 1).arg(r.missing.join(", ")), true);
+	if (!r.missing.isEmpty()) {
+		QString why = tr("Macro F%1: nothing to insert for %2").arg(index + 1).arg(r.missing.join(", "));
+		// Say why there is no position: no fix yet, no permission, ...
+		if (r.missing.contains("GPS") && !gps->status().isEmpty())
+			why += tr(" (%1)").arg(gps->status());
+		setStatus(why, true);
+	}
 	if (r.clear)
 		tx->clear();
 	// After expanding, so <CALL> in the same macro still has the old call.
@@ -785,6 +798,7 @@ void MainWindow::applySettings(const Settings &next) {
 		emit configureOutput(settings.output);
 	if (ptt_changed)
 		emit configurePtt(settings.ptt);
+	gps->configure(settings.gps);
 	applyRecording();
 	if (input_changed)
 		startAudio();
