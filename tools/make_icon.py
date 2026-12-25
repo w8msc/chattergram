@@ -37,6 +37,12 @@ STROKE = 27
 FILL = 45 / 255       # opacity under each peak
 
 
+# Android's adaptive icon: a 108 dp canvas that each phone crops to its own
+# shape; only the central circle, 66 dp across, is sure to be visible.
+ADAPTIVE_DP = 108
+SAFE_RADIUS_DP = 33
+
+
 def inside_rounded(x, y):
     lo, hi = MARGIN, SIZE - MARGIN
     if x < lo or x > hi or y < lo or y > hi:
@@ -122,12 +128,90 @@ def render(size, full_square=False):
     return b"".join(rows)
 
 
-def write_png(path, size, full_square=False):
+def adaptive_frame():
+    """The square of the design (left, top, side) that fills the adaptive
+    canvas, so that the carriers just fit the safe circle."""
+    points = []
+    for i in range(len(CARRIERS)):
+        for x in range(int(LEFT - STROKE), int(RIGHT + STROKE) + 1):
+            lo, hi = stroke_span(i, x)
+            if lo < hi:
+                points += [(x, lo), (x, hi)]
+    cx = SIZE / 2
+    cy = (min(y for _, y in points) + max(y for _, y in points)) / 2
+    radius = max(math.hypot(x - cx, y - cy) for x, y in points)
+    side = radius * ADAPTIVE_DP / SAFE_RADIUS_DP
+    return cx - side / 2, cy - side / 2, side
+
+
+def render_foreground(size):
+    """Rows of RGBA pixels: the carriers alone, on transparency."""
+    n = size * SS
+    left, top, side = adaptive_frame()
+    columns = [column(left + (k + 0.5) * side / n) for k in range(n)]
+    rows = []
+    for py in range(size):
+        acc = [[0.0, 0.0, 0.0, 0.0] for _ in range(size)]
+        for sy in range(py * SS, (py + 1) * SS):
+            y = top + (sy + 0.5) * side / n
+            for k, spans in enumerate(columns):
+                c = (0.0, 0.0, 0.0, 0.0)  # premultiplied by the opacity
+                for lo, hi, color, opacity in spans:
+                    if lo <= y <= hi:
+                        over = (*(v * opacity for v in color), opacity)
+                        c = [a * (1 - opacity) + b for a, b in zip(c, over)]
+                p = acc[k // SS]
+                for j in range(4):
+                    p[j] += c[j]
+        row = bytearray([0])  # PNG filter: none
+        for r, g, b, a in acc:
+            if a:
+                row += bytes(min(255, round(v / a)) for v in (r, g, b))
+                row.append(round(255 * a / (SS * SS)))
+            else:
+                row += b"\0\0\0\0"
+        rows.append(bytes(row))
+    return b"".join(rows)
+
+
+def write_adaptive(res):
+    """The layers of Android's adaptive icon (Android 8 and later)."""
+    for density, scale in (("mdpi", 1), ("hdpi", 1.5), ("xhdpi", 2), ("xxhdpi", 3), ("xxxhdpi", 4)):
+        size = round(ADAPTIVE_DP * scale)
+        folder = os.path.join(res, f"drawable-{density}")
+        os.makedirs(folder, exist_ok=True)
+        write_png(os.path.join(folder, "ic_launcher_foreground.png"), size, raw=render_foreground(size))
+    xml = {
+        "drawable/ic_launcher_background.xml": f"""\
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#{bytes(TOP).hex().upper()}"
+        android:endColor="#{bytes(BOTTOM).hex().upper()}" />
+</shape>
+""",
+        "mipmap-anydpi-v26/ic_launcher.xml": """\
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+""",
+    }
+    for name, text in xml.items():
+        path = os.path.join(res, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write('<?xml version="1.0" encoding="utf-8"?>\n<!-- Written by tools/make_icon.py -->\n' + text)
+        print("wrote", path)
+
+
+def write_png(path, size, full_square=False, raw=None):
     def chunk(kind, data):
         c = struct.pack(">I", len(data)) + kind + data
         return c + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
-    raw = render(size, full_square)
+    raw = raw or render(size, full_square)
     ihdr = struct.pack(">IIBBBBB", size, size, 8, 2 if full_square else 6, 0, 0, 0)
     with open(path, "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n")
@@ -146,6 +230,7 @@ def write_all():
     for res in ("app/android/res", "mobile/android/app/src/main/res"):
         for density, size in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
             write_png(os.path.join(root, res, f"mipmap-{density}", "ic_launcher.png"), size)
+    write_adaptive(os.path.join(root, "mobile/android/app/src/main/res"))
     # iOS rounds the corners itself and doesn't allow transparency.
     ios = os.path.join(root, "mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset")
     with open(os.path.join(ios, "Contents.json")) as f:
