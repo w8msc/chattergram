@@ -9,6 +9,7 @@ replaced when the macro runs; action tags control what happens afterwards:
 	<TIME>    UTC time HH:MM           <UTC>   UTC time HH:MMZ
 	<DATE>    UTC date YYYY-MM-DD      <UDATE> UTC date YYYY-MM-DD
 	<RXMSG>   last received message
+	<GPS>     current position, an NMEA 0183 GGA sentence (gps_source.hh)
 	<TX>      transmit the transmit pane right away
 	<PING>    send a ping
 	<CLEAR>   clear the transmit pane before inserting
@@ -42,6 +43,7 @@ struct MacroContext {
 	QString my_grid;
 	QString their_call;
 	QString last_message;
+	QString gps;         // GGA sentence of the current position, empty if none
 	QDateTime now = QDateTime::currentDateTimeUtc();
 };
 

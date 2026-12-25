@@ -31,7 +31,7 @@ jobs:
       - name: Install build tools and Qt 6.4
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake g++ ninja-build qt6-base-dev
+          sudo apt-get install -y --no-install-recommends cmake g++ ninja-build qt6-base-dev qt6-positioning-dev
 
       - name: Build desktop, CLI and core
         run: |
@@ -73,6 +73,7 @@ jobs:
           host: mac
           target: desktop
           arch: clang_64
+          modules: qtpositioning # the Mac's location for <GPS>
           cache: true
 
       - name: Build desktop, CLI and core

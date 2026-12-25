@@ -44,7 +44,7 @@ from the `chattergram` folder made by `git clone`.
 
 Debian 12, Ubuntu 24.04 and derivatives such as Linux Mint 22.
 
-    sudo apt install git cmake g++ qt6-base-dev
+    sudo apt install git cmake g++ qt6-base-dev qt6-positioning-dev
     cmake -S . -B build
     cmake --build build -j
     ctest --test-dir build
@@ -52,6 +52,11 @@ Debian 12, Ubuntu 24.04 and derivatives such as Linux Mint 22.
 
 On a machine without a display (SSH, CI), run the tests with
 `QT_QPA_PLATFORM=offscreen ctest --test-dir build`.
+
+`qt6-positioning-dev` is optional: it lets the `<GPS>` macro use the
+computer's location (GeoClue; install `libqt6positioning6-plugins` and
+`geoclue-2.0` to run it). Without it, CMake says "GPS: serial receivers only"
+and `<GPS>` reads a GPS receiver on a serial port.
 
 To add ChatterGram to the desktop menu without root, install into your
 home folder instead (`~/.local/bin` must be on your `PATH`):

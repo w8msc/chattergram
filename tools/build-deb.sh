@@ -39,7 +39,7 @@ for image in $images; do
 	docker run --rm -v "$src:/src" -w /src -e DEBIAN_FRONTEND=noninteractive "$image" sh -c "
 		apt-get update -qq &&
 		apt-get install -y -qq --no-install-recommends ca-certificates git cmake make g++ \
-			dpkg-dev file qt6-base-dev >/dev/null &&
+			dpkg-dev file qt6-base-dev qt6-positioning-dev >/dev/null &&
 		tools/build-deb.sh --here $tag; rc=\$?
 		chown -R $(id -u):$(id -g) $out; exit \$rc"
 done

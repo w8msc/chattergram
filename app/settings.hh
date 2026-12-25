@@ -50,6 +50,22 @@ struct PttSettings {
 
 constexpr int kPttMaxDelayMs = 2000;
 
+// Where <GPS> gets the position: a GPS receiver on this serial/USB port,
+// or with no port the computer's own location (Qt Positioning: macOS
+// Location Services, GeoClue on Linux).
+struct GpsSettings {
+	QString port;               // empty = the computer's location
+	int baud = 9600;            // kGpsDefaultBaud
+
+	bool operator==(const GpsSettings &o) const {
+		return port == o.port && baud == o.baud;
+	}
+
+	bool operator!=(const GpsSettings &o) const {
+		return !(*this == o);
+	}
+};
+
 // Range of the recording limits in Settings → Debugging.
 constexpr int kMinRecordings = 1, kMaxRecordings = 10000;
 constexpr int kMinRecordingMb = 1, kMaxRecordingMb = 10000;
@@ -96,6 +112,7 @@ struct Settings {
 	}
 
 	PttSettings ptt;
+	GpsSettings gps;
 
 	// ADIF log. "Log QSO" always writes to it; per-message records are an
 	// option because they would duplicate logged QSOs.

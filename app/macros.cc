@@ -21,6 +21,7 @@ const QList<MacroTag> &macro_tags() {
 		{"<DATE>", QT_TRANSLATE_NOOP("Macro", "UTC date, YYYY-MM-DD (same as <UDATE>)")},
 		{"<UDATE>", QT_TRANSLATE_NOOP("Macro", "UTC date, YYYY-MM-DD")},
 		{"<RXMSG>", QT_TRANSLATE_NOOP("Macro", "Last received message")},
+		{"<GPS>", QT_TRANSLATE_NOOP("Macro", "Your position from the GPS as an NMEA 0183 GGA sentence (about 75 bytes)")},
 		{"<CLEAR>", QT_TRANSLATE_NOOP("Macro", "Clear the transmit pane first")},
 		{"<TX>", QT_TRANSLATE_NOOP("Macro", "Transmit right away")},
 		{"<PING>", QT_TRANSLATE_NOOP("Macro", "Send a ping")},
@@ -65,6 +66,8 @@ MacroResult expand_macro(const QString &text, const MacroContext &ctx) {
 			value = ctx.now.toUTC().toString("yyyy-MM-dd");
 		else if (name == "RXMSG")
 			value = need(ctx.last_message);
+		else if (name == "GPS")
+			value = need(ctx.gps);
 		else if (name == "TX")
 			r.transmit = true;
 		else if (name == "PING")

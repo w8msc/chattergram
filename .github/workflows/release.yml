@@ -159,6 +159,7 @@ jobs:
           host: mac
           target: desktop
           arch: clang_64
+          modules: qtpositioning # the Mac's location for <GPS>
           cache: true
 
       - name: Build .dmg

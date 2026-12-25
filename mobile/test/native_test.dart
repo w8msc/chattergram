@@ -186,4 +186,31 @@ void main() {
       expect(validCallSign(c), engine.validCall(c), reason: c);
     }
   }, skip: missing ? 'build $path first' : false);
+
+  test('GGA sentence for the <GPS> macro (shared core)', () {
+    final engine = ModemEngine(library: DynamicLibrary.open(path));
+    final gga = engine.formatGga(
+      GpsPosition(
+        latitude: 41 + 24.8963 / 60,
+        longitude: -(81 + 51.6838 / 60),
+        time: DateTime.utc(2026, 12, 21, 14, 30, 5, 250),
+        altitude: 250,
+        satellites: 8,
+        hdop: 0.9,
+      ),
+    );
+    expect(
+      gga,
+      startsWith(
+        r'$GPGGA,143005.25,4124.8963,N,08151.6838,W,1,08,0.9,250.0,M,,M,,*',
+      ),
+    );
+    final bare = engine.formatGga(
+      GpsPosition(latitude: -33.5, longitude: 151.25, time: DateTime.utc(2026)),
+    );
+    expect(
+      bare,
+      startsWith(r'$GPGGA,000000.00,3330.0000,S,15115.0000,E,1,,,,M,,M,,*'),
+    );
+  }, skip: missing ? 'build $path first' : false);
 }

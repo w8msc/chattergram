@@ -24,7 +24,8 @@ if [ "$1" = "--install-deps" ]; then
 	apt-get update -qq
 	DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
 		ca-certificates curl file git cmake make g++ \
-		qt6-base-dev qt6-base-dev-tools qt6-qpa-plugins libgl-dev >/dev/null
+		qt6-base-dev qt6-base-dev-tools qt6-qpa-plugins qt6-positioning-dev libqt6positioning6-plugins \
+		libgl-dev >/dev/null
 	exit 0
 fi
 

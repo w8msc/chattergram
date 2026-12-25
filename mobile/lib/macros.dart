@@ -30,6 +30,7 @@ const macroTags = <(String, String)>[
   ('<DATE>', 'UTC date, YYYY-MM-DD (same as <UDATE>)'),
   ('<UDATE>', 'UTC date, YYYY-MM-DD'),
   ('<RXMSG>', 'Last received message'),
+  ('<GPS>', 'Your position from the GPS as an NMEA 0183 GGA sentence'),
   ('<CLEAR>', 'Clear the message box first'),
   ('<TX>', 'Transmit right away'),
   ('<PING>', 'Send a ping'),
@@ -42,6 +43,7 @@ class MacroContext {
     this.myGrid = '',
     this.theirCall = '',
     this.lastMessage = '',
+    this.gps = '',
     DateTime? now,
   }) : now = now ?? DateTime.now();
 
@@ -49,6 +51,7 @@ class MacroContext {
   final String myGrid;
   final String theirCall;
   final String lastMessage;
+  final String gps; // GGA sentence of the current position, empty if none
   final DateTime now;
 }
 
@@ -67,6 +70,10 @@ String _ymd(DateTime t) =>
     '${t.year.toString().padLeft(4, '0')}-${_two(t.month)}-${_two(t.day)}';
 
 final _tag = RegExp(r'<([A-Za-z]+(?:_[A-Za-z]+)*[0-9]?)>');
+
+/// True if the macro text uses `<GPS>` (in any case): the phone's location is
+/// only used while some macro does.
+bool usesGpsTag(String text) => text.toUpperCase().contains('<GPS>');
 
 MacroResult expandMacro(String text, MacroContext ctx) {
   final r = MacroResult();
@@ -94,6 +101,7 @@ MacroResult expandMacro(String text, MacroContext ctx) {
       'DATE' => _ymd(utc),
       'UDATE' => _ymd(utc),
       'RXMSG' => need(ctx.lastMessage),
+      'GPS' => need(ctx.gps),
       'TX' => () {
         r.transmit = true;
         return '';

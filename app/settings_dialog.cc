@@ -4,6 +4,9 @@ Preferences: call sign, transmit, receive and PTT settings
 
 #include "settings_dialog.hh"
 
+#include "gps_source.hh"
+#include "serial_gps.hh"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDesktopServices>
@@ -92,6 +95,7 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	QVBoxLayout *station_page = page(tr("Station && Log"));
 	QVBoxLayout *audio_page = page(tr("Audio"));
 	QVBoxLayout *ptt_page = page(tr("PTT"));
+	QVBoxLayout *gps_page = page(tr("GPS"));
 	QVBoxLayout *appearance_page = page(tr("Appearance"));
 	QVBoxLayout *debug_page = page(tr("Debugging"));
 	{
@@ -333,6 +337,43 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 		update();
 	}
 
+	{
+		// Position for the <GPS> macro.
+		auto *box = new QGroupBox(tr("GPS"), this);
+		auto *form = new QFormLayout(box);
+		auto *port_row = new QHBoxLayout;
+		gps_port = new QComboBox(box);
+		gps_port->setEditable(true);
+		gps_port->setInsertPolicy(QComboBox::NoInsert);
+		gps_port->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+		gps_port->setMinimumContentsLength(28);
+		gps_port->setToolTip(tr("A GPS receiver on a serial or USB port, or the computer's own location."));
+		port_row->addWidget(gps_port, 1);
+		auto *rescan = new QPushButton(tr("Rescan"), box);
+		rescan->setAutoDefault(false);
+		port_row->addWidget(rescan);
+		form->addRow(tr("Source:"), port_row);
+		gps_baud = new QComboBox(box);
+		for (int b : gps_baud_rates())
+			gps_baud->addItem(QString::number(b), b);
+		gps_baud->setCurrentIndex(std::max(0, gps_baud->findData(s.gps.baud)));
+		gps_baud->setToolTip(tr("Most USB GPS receivers use 9600, older ones 4800."));
+		form->addRow(tr("Baud rate:"), gps_baud);
+		auto *note = new QLabel(tr("Used by the <GPS> macro tag, which inserts your position as an NMEA 0183 GGA "
+			"sentence. The GPS is read only while a macro uses <GPS>."), box);
+		note->setWordWrap(true);
+		note->setEnabled(false);
+		form->addRow(QString(), note);
+		gps_page->addWidget(box);
+		gps_page->addStretch(1);
+		fillGpsPorts(s.gps.port);
+		auto update = [this] { gps_baud->setEnabled(!gpsPort().isEmpty()); };
+		connect(gps_port, &QComboBox::currentIndexChanged, this, update);
+		connect(gps_port, &QComboBox::editTextChanged, this, update);
+		connect(rescan, &QPushButton::clicked, this, [this] { fillGpsPorts(gpsPort()); });
+		update();
+	}
+
 	auto *logbox = new QGroupBox(tr("ADIF Log"), this);
 	auto *log_form = new QFormLayout(logbox);
 	auto *path_row = new QHBoxLayout;
@@ -484,6 +525,29 @@ void SettingsDialog::fillPttPorts(const QString &keep) {
 	ptt_port->setCurrentIndex(std::max(0, i));
 }
 
+void SettingsDialog::fillGpsPorts(const QString &keep) {
+	gps_port->clear();
+	gps_port->addItem(GpsSource::systemLocationAvailable() ? tr("This computer's location")
+														   : tr("None (this build cannot use the computer's location)"),
+		QString());
+	for (const auto &p : ptt_ports(PttMethod::SerialRts))
+		gps_port->addItem(QString::fromStdString(p.name), QString::fromStdString(p.id));
+	int i = gps_port->findData(keep);
+	if (i < 0 && !keep.isEmpty()) {
+		gps_port->addItem(tr("%1 (not connected)").arg(keep), keep);
+		i = gps_port->count() - 1;
+	}
+	gps_port->setCurrentIndex(std::max(0, i));
+}
+
+QString SettingsDialog::gpsPort() const {
+	// As for PTT: typed text that matches no entry is taken as a path.
+	int i = gps_port->currentIndex();
+	if (i >= 0 && gps_port->itemText(i) == gps_port->currentText())
+		return gps_port->itemData(i).toString();
+	return gps_port->currentText().trimmed();
+}
+
 QString SettingsDialog::pttPort() const {
 	// The field is editable for ports that aren't listed, such as a
 	// symlink; typed text that matches no entry is taken as a path.
@@ -519,6 +583,8 @@ Settings SettingsDialog::settings() const {
 	s.ptt.gpio = ptt_gpio->value();
 	s.ptt.lead_ms = ptt_lead->value();
 	s.ptt.tail_ms = ptt_tail->value();
+	s.gps.port = gpsPort();
+	s.gps.baud = gps_baud->currentData().toInt();
 	s.my_grid = my_grid->text();
 	s.band_plan = BandPlan::US; // the only plan offered for now
 	s.appearance = static_cast<Appearance>(appearance->currentData().toInt());

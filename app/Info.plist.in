@@ -32,6 +32,10 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Mike Case. MIT License.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>ChatterGram puts your position into messages only where a macro uses the &lt;GPS&gt; tag. It is not stored or sent anywhere else.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>ChatterGram puts your position into messages only where a macro uses the &lt;GPS&gt; tag. It is not stored or sent anywhere else.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>ChatterGram listens to the microphone to decode text messages sent as audio. Audio is processed on this Mac and never stored or sent anywhere.</string>
 </dict>

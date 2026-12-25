@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'audio_devices.dart';
 import 'macros.dart';
 import 'native.dart';
+import 'phone_gps.dart';
 import 'settings.dart';
 import 'version.dart';
 
@@ -56,8 +57,13 @@ String messageLogLine(ChatMessage m) {
 }
 
 class AppState extends ChangeNotifier {
-  AppState(this.settings, this.engine, {AudioDevices? audioDevices})
-    : audioDevices = audioDevices ?? AudioDevices() {
+  AppState(
+    this.settings,
+    this.engine, {
+    AudioDevices? audioDevices,
+    PhoneGps? phoneGps,
+  }) : audioDevices = audioDevices ?? AudioDevices(),
+       phoneGps = phoneGps ?? GeolocatorGps() {
     _subscription = engine.events.listen(_onEvent);
     _deviceChanges = this.audioDevices.changes.listen((_) {
       // A chosen device was plugged in or removed: reopen with its new id
@@ -73,6 +79,54 @@ class AppState extends ChangeNotifier {
   final AudioDevices audioDevices;
   StreamSubscription<void>? _deviceChanges;
 
+  /// The phone's position for `<GPS>`; used only while a macro has the tag.
+  final PhoneGps phoneGps;
+  bool _gpsWanted = false;
+  GpsPosition? _gpsFix;
+  String _gpsStatus = '';
+
+  /// A fix older than this is not current (kGpsMaxAgeSeconds in
+  /// core/nmea.hh, the same on the desktop).
+  static const gpsMaxAge = Duration(seconds: 30);
+
+  /// Starts the phone's location while some macro uses `<GPS>`, and stops it
+  /// when none does.
+  Future<void> updateGps() async {
+    final want = settings.macros.any((m) => usesGpsTag(m.text));
+    if (want == _gpsWanted) return;
+    _gpsWanted = want;
+    _gpsFix = null;
+    if (!want) {
+      _gpsStatus = '';
+      await phoneGps.stop();
+      return;
+    }
+    _gpsStatus = 'waiting for a position';
+    final error = await phoneGps.start((p) {
+      _gpsFix = p;
+      _gpsStatus = '';
+    });
+    if (error != null && _gpsWanted) _gpsStatus = error;
+  }
+
+  /// The current position as a GGA sentence, or empty (see [gpsStatus]).
+  String get currentGga {
+    final f = _gpsFix;
+    if (!_gpsWanted || f == null) return '';
+    if (DateTime.now().difference(f.time) > gpsMaxAge) return '';
+    return engine.formatGga(f);
+  }
+
+  /// Why [currentGga] is empty, e.g. "location access was denied".
+  String get gpsStatus {
+    if (currentGga.isNotEmpty) return '';
+    if (!_gpsWanted) return 'GPS is off';
+    if (_gpsStatus.isNotEmpty) return _gpsStatus;
+    return _gpsFix == null
+        ? 'waiting for a position'
+        : 'the position is out of date';
+  }
+
   /// The engine runs (it was started after the microphone was granted).
   bool engineStarted = false;
   (String, String)? _startedDevices;
@@ -85,6 +139,7 @@ class AppState extends ChangeNotifier {
     final devices = await audioDevices.list();
     listening = false;
     _startedDevices = (settings.inputDevice, settings.outputDevice);
+    unawaited(updateGps());
     engineStarted = engine.start(
       input: engineDeviceName(settings.inputDevice, devices, input: true),
       output: engineDeviceName(settings.outputDevice, devices, input: false),
@@ -298,6 +353,7 @@ class AppState extends ChangeNotifier {
   Future<void> saveSettings() async {
     _alertSkipNoted = false;
     await settings.save();
+    unawaited(updateGps()); // macros may have gained or lost <GPS>
     unawaited(applyRecording());
     if (engineStarted &&
         (settings.inputDevice, settings.outputDevice) != _startedDevices) {
@@ -418,10 +474,16 @@ class AppState extends ChangeNotifier {
         myGrid: settings.grid, // ham only
         theirCall: otherCall,
         lastMessage: lastMessage,
+        gps: currentGga,
       ),
     );
     if (r.missing.isNotEmpty) {
-      setStatus('Nothing to insert for ${r.missing.join(', ')}');
+      var why = 'Nothing to insert for ${r.missing.join(', ')}';
+      // Say why there is no position: no fix yet, no permission, ...
+      if (r.missing.contains('GPS') && gpsStatus.isNotEmpty) {
+        why += ' ($gpsStatus)';
+      }
+      setStatus(why);
     }
     // After expanding, so <CALL> in the same macro still has the old call.
     if (r.resetQso) clearQso();
@@ -627,6 +689,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    unawaited(phoneGps.stop());
     _alertTimer?.cancel();
     _subscription.cancel();
     _deviceChanges?.cancel();

@@ -7,6 +7,8 @@ endif()
 qt_add_executable(chattergram WIN32 MACOSX_BUNDLE
 	appearance.cc
 	appearance.hh
+	gps_source.cc
+	gps_source.hh
 	macro_dialog.cc
 	macro_dialog.hh
 	macros.cc
@@ -29,7 +31,21 @@ qt_add_executable(chattergram WIN32 MACOSX_BUNDLE
 	spectrum_view.cc
 	spectrum_view.hh)
 
-target_link_libraries(chattergram PRIVATE chattergram_core chattergram_audio chattergram_ptt Qt6::Widgets)
+target_link_libraries(chattergram PRIVATE chattergram_core chattergram_audio chattergram_ptt chattergram_gps Qt6::Widgets)
+
+# The computer's location for <GPS> (gps_source.cc), when Qt Positioning is
+# installed (qt6-positioning-dev on Debian and Ubuntu; included in Homebrew's
+# qt). Without it only a serial GPS receiver can be used.
+find_package(Qt6 QUIET COMPONENTS Positioning)
+set(_positioning_libs)
+if(TARGET Qt6::Positioning AND NOT ANDROID)
+	set(_positioning_libs Qt6::Positioning)
+	target_link_libraries(chattergram PRIVATE Qt6::Positioning)
+	target_compile_definitions(chattergram PRIVATE CHATTERGRAM_HAVE_POSITIONING)
+	message(STATUS "GPS: the computer's location through Qt Positioning")
+else()
+	message(STATUS "GPS: serial receivers only (Qt Positioning not found)")
+endif()
 
 # Keeping the computer awake (keep_awake.cc): IOKit on macOS, the session
 # manager over D-Bus on Linux when Qt DBus is installed.
@@ -122,7 +138,11 @@ if(CHATTERGRAM_BUILD_TESTS)
 	list(FILTER _app_sources EXCLUDE REGEX "(main\\.cc|\\.icns|\\.png|LICENSE|\\.md)$")
 	qt_add_executable(app_tests ../tests/app_tests.cc ${_app_sources})
 	target_include_directories(app_tests PRIVATE .)
-	target_link_libraries(app_tests PRIVATE chattergram_core chattergram_audio chattergram_ptt Qt6::Widgets ${_keep_awake_libs})
+	target_link_libraries(app_tests PRIVATE chattergram_core chattergram_audio chattergram_ptt chattergram_gps Qt6::Widgets
+		${_keep_awake_libs} ${_positioning_libs})
+	if(_positioning_libs)
+		target_compile_definitions(app_tests PRIVATE CHATTERGRAM_HAVE_POSITIONING)
+	endif()
 	if(TARGET Qt6::DBus)
 		target_compile_definitions(app_tests PRIVATE CHATTERGRAM_HAVE_DBUS)
 	endif()

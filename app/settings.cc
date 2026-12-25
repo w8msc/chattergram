@@ -4,6 +4,8 @@ Persistent application settings
 
 #include "settings.hh"
 
+#include "serial_gps.hh"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -119,6 +121,9 @@ void Settings::sanitize() {
 	ptt.gpio = std::clamp(ptt.gpio, kCm108MinGpio, kCm108MaxGpio);
 	ptt.lead_ms = std::clamp(ptt.lead_ms, 0, kPttMaxDelayMs);
 	ptt.tail_ms = std::clamp(ptt.tail_ms, 0, kPttMaxDelayMs);
+	gps.port = gps.port.trimmed();
+	if (!std::count(gps_baud_rates().begin(), gps_baud_rates().end(), gps.baud))
+		gps.baud = kGpsDefaultBaud;
 	message_log_path = message_log_path.trimmed();
 	if (!message_log_path.isEmpty() && !message_log_path.endsWith(".txt", Qt::CaseInsensitive))
 		message_log_path += ".txt";
@@ -155,6 +160,10 @@ Settings Settings::load() {
 	r.ptt.gpio = s.value("gpio", r.ptt.gpio).toInt();
 	r.ptt.lead_ms = s.value("leadMs", r.ptt.lead_ms).toInt();
 	r.ptt.tail_ms = s.value("tailMs", r.ptt.tail_ms).toInt();
+	s.endGroup();
+	s.beginGroup("gps");
+	r.gps.port = s.value("port", r.gps.port).toString();
+	r.gps.baud = s.value("baud", r.gps.baud).toInt();
 	s.endGroup();
 	// The transmit pane starts empty; drop drafts saved by older builds.
 	s.remove("draftText");
@@ -203,6 +212,10 @@ void Settings::save() const {
 	s.setValue("gpio", ptt.gpio);
 	s.setValue("leadMs", ptt.lead_ms);
 	s.setValue("tailMs", ptt.tail_ms);
+	s.endGroup();
+	s.beginGroup("gps");
+	s.setValue("port", gps.port);
+	s.setValue("baud", gps.baud);
 	s.endGroup();
 	s.setValue("appearance", appearance == Appearance::Light ? "light" : appearance == Appearance::Dark ? "dark" : "system");
 	s.beginGroup("adif");

@@ -164,7 +164,7 @@ saved with the other settings (on Linux in
 `~/Library/Preferences/org.chattergram.ChatterGram.plist`).
 
 Macro tags: `<MYCALL>` `<CALL>` `<MYGRID>` `<MYGRID4>` `<TIME>` `<UTC>` `<DATE>` `<UDATE>` `<RXMSG>`
-insert text (all times and dates in UTC); `<CLEAR>` empties the transmit
+`<GPS>` insert text (all times and dates in UTC); `<CLEAR>` empties the transmit
 pane first, `<TX>` transmits it, `<PING>` sends a ping, `<RESET_QSO>` clears
 the QSO fields (call, grid, comment, date and times) after the macro's text is
 filled in. Unknown tags are left as typed.
@@ -357,6 +357,28 @@ QSOs, is appended as plain UTF-8 text with the time in UTC to
 `~/Documents/ChatterGram/chattergram-messages.txt`. Choose another file under
 Settings → Station & Log → Message Log (the name always ends in `.txt`);
 File → Show Message Log File opens its folder.
+
+### Position from GPS (`<GPS>`)
+
+The `<GPS>` macro tag inserts your current position as an NMEA 0183 GGA
+sentence, for example
+
+    $GPGGA,143005.00,4124.8963,N,08151.6838,W,1,08,0.9,250.0,M,,M,,*hh
+
+(about 75 of the 170 bytes in a message). The position is read only while
+some macro uses `<GPS>`, so the app asks for location access only then.
+
+- **Desktop:** Settings → GPS chooses the source. A GPS receiver
+  on a serial or USB port (with its baud rate, usually 9600 or 4800) has its
+  own GGA sentences passed on as received. "This computer's location" uses
+  macOS Location Services or GeoClue on Linux; the app builds the sentence,
+  usually without satellites or HDOP and, on Wi-Fi positioning, without
+  altitude.
+- **Android:** the phone's location, asked for the first time a macro uses
+  `<GPS>`.
+- With no current position (no fix yet, a GPS receiver silent for 30
+  seconds, location off or denied), `<GPS>` inserts nothing and the status
+  line says why, as for `<CALL>` without a station.
 
 ### Push to talk (PTT)
 

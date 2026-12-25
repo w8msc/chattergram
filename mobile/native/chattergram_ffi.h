@@ -160,6 +160,14 @@ CG_EXPORT int32_t cg_header_call(const char *call_sign, char *out, int32_t size)
 // W8MSC/P, VE3/W8MSC); see same_station() in core/modem.hh.
 CG_EXPORT int32_t cg_same_station(const char *a, const char *b);
 
+// The NMEA 0183 GGA sentence for a position (<GPS> macro), see
+// format_gga() in core/nmea.hh. Latitude and longitude in degrees (north
+// and east positive); has_altitude 0 leaves altitude out; satellites < 0
+// and hdop < 0 are unknown; utc_ms is the time of the fix. Writes it to out
+// (NUL-terminated) and returns its length.
+CG_EXPORT int32_t cg_format_gga(double latitude, double longitude, int32_t has_altitude, double altitude_m,
+	int32_t satellites, double hdop, int64_t utc_ms, char *out, int32_t size);
+
 // 1 if the Maidenhead locator is valid (2, 4, 6 or 8 characters).
 CG_EXPORT int32_t cg_valid_grid(const char *grid);
 

@@ -24,6 +24,7 @@ through locked queues.
 #include "call_alert.hh"
 #include "demo.hh"
 #include "modem.hh"
+#include "nmea.hh"
 #include "operator_notice.hh"
 
 using namespace chattergram;
@@ -514,6 +515,22 @@ int32_t cg_header_call(const char *call_sign, char *out, int32_t size) {
 
 int32_t cg_same_station(const char *a, const char *b) {
 	return a && b && same_station(a, b) ? 1 : 0;
+}
+
+int32_t cg_format_gga(double latitude, double longitude, int32_t has_altitude, double altitude_m,
+	int32_t satellites, double hdop, int64_t utc_ms, char *out, int32_t size) {
+	GpsFix f;
+	f.latitude = latitude;
+	f.longitude = longitude;
+	f.has_altitude = has_altitude != 0;
+	f.altitude_m = altitude_m;
+	f.satellites = satellites;
+	f.hdop = hdop;
+	f.utc_ms = utc_ms;
+	std::string s = format_gga(f);
+	if (out && size > 0)
+		copy_text(out, size_t(size), s);
+	return int32_t(s.size());
 }
 
 int32_t cg_valid_grid(const char *grid) {

@@ -92,6 +92,8 @@ add_library(chattergram_core STATIC
 	core/band_plans.hh
 	core/modem.cc
 	core/modem.hh
+	core/nmea.cc
+	core/nmea.hh
 	core/operator_notice.cc
 	core/operator_notice.hh
 	core/rx_diagnostics.cc
@@ -150,6 +152,17 @@ elseif(UNIX)
 	target_link_libraries(chattergram_audio PUBLIC Threads::Threads ${CMAKE_DL_LIBS} m)
 endif()
 
+# GPS receiver on a serial/USB port for the <GPS> macro (desktop and CLI).
+# No Qt dependency.
+if(NOT ANDROID AND NOT IOS)
+	find_package(Threads REQUIRED)
+	add_library(chattergram_gps STATIC
+		gps/serial_gps.cc
+		gps/serial_gps.hh)
+	target_include_directories(chattergram_gps PUBLIC gps)
+	target_link_libraries(chattergram_gps PUBLIC chattergram_core Threads::Threads)
+endif()
+
 # Push-to-talk: serial RTS/DTR and CM108 HID GPIO. No Qt dependency.
 add_library(chattergram_ptt STATIC
 	ptt/ptt.cc
@@ -183,6 +196,12 @@ if(CHATTERGRAM_BUILD_TESTS)
 	add_executable(call_alert_tests tests/call_alert_tests.cc)
 	target_link_libraries(call_alert_tests PRIVATE chattergram_core)
 	add_test(NAME call_alert_tests COMMAND call_alert_tests)
+	add_executable(nmea_tests tests/nmea_tests.cc)
+	target_link_libraries(nmea_tests PRIVATE chattergram_core)
+	add_test(NAME nmea_tests COMMAND nmea_tests)
+	add_executable(gps_tests tests/gps_tests.cc)
+	target_link_libraries(gps_tests PRIVATE chattergram_gps)
+	add_test(NAME gps_tests COMMAND gps_tests)
 	add_executable(demo_tests tests/demo_tests.cc)
 	target_link_libraries(demo_tests PRIVATE chattergram_core)
 	add_test(NAME demo_tests COMMAND demo_tests)
@@ -237,9 +256,11 @@ if(UNIX AND NOT APPLE AND NOT ANDROID)
 	set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 	# The X11/Wayland platform plugins are loaded at runtime, not linked.
 	set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-qpa-plugins")
-	# Adds the Ham Radio group to desktop menus: chattergram.desktop is only in
-	# that category, so without the group it would be listed under Other.
-	set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "extra-xdg-menus")
+	# extra-xdg-menus adds the Ham Radio group to desktop menus:
+	# chattergram.desktop is only in that category, so without the group it
+	# would be listed under Other. The location plugins (GeoClue) serve <GPS>
+	# without a serial GPS receiver.
+	set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "extra-xdg-menus, libqt6positioning6-plugins, geoclue-2.0")
 	set(CHATTERGRAM_DEB_SUFFIX "" CACHE STRING "Distribution tag in the .deb file name, e.g. debian12")
 	set(_deb_suffix)
 	if(CHATTERGRAM_DEB_SUFFIX)
