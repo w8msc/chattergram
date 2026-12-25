@@ -914,7 +914,7 @@ QWidget *MainWindow::createQsoBar(QWidget *parent) {
 
 	// Row 0: who and when.
 	label(tr("Call"), 0, kCallLabel);
-	other_call = validated("[A-Za-z0-9 ]{0,9}");
+	other_call = validated("[A-Za-z0-9 /]{0,15}");
 	other_call->setObjectName("otherCall");
 	other_call->setPlaceholderText(tr("click a call sign"));
 	other_call->setClearButtonEnabled(true);
@@ -1104,9 +1104,12 @@ void MainWindow::logQso() {
 
 void MainWindow::setOtherStation(const QString &call) {
 	// Choosing a new caller starts the QSO now (UTC); choosing the same
-	// one again keeps the start already set.
-	bool new_station = other_call->text().trimmed().compare(call, Qt::CaseInsensitive) != 0;
-	other_call->setText(call);
+	// one again keeps the start already set. Clicking the header's W1AW
+	// keeps a W1AW/4 typed for the same station.
+	QString current = other_call->text().trimmed();
+	bool new_station = !same_station(current.toStdString(), call.toStdString());
+	if (new_station || call.contains('/'))
+		other_call->setText(call);
 	if (new_station || blank(qso_date) || blank(qso_start)) {
 		QDateTime now = QDateTime::currentDateTimeUtc();
 		qso_date->setText(now.date().toString("yyyy-MM-dd"));
@@ -1122,9 +1125,10 @@ void MainWindow::onEvent(const Event &ev) {
 		setStatus(tr("From %1 - Mode %2 - CFO %3 Hz").arg(call).arg(ev.mode).arg(ev.cfo, 0, 'f', 2), true);
 	};
 	auto heard = [&] {
-		if (other_call->text().trimmed().isEmpty() && call != settings.call_sign)
+		// Headers carry the base call: W8MSC/P is heard as W8MSC.
+		if (other_call->text().trimmed().isEmpty() && !same_station(call.toStdString(), settings.call_sign.toStdString()))
 			other_call->setText(call);
-		if (call == other_call->text().trimmed())
+		if (same_station(call.toStdString(), other_call->text().trimmed().toStdString()))
 			touchQso();
 	};
 	// The demo shows signals on the waterfall but keeps its sample
@@ -1188,7 +1192,7 @@ void MainWindow::onEvent(const Event &ev) {
 			heard();
 			// The other station's own report of its grid ("grid EN82") fills
 			// their grid square, replacing what was there.
-			if (call == other_call->text().trimmed()) {
+			if (same_station(call.toStdString(), other_call->text().trimmed().toStdString())) {
 				QString grid = QString::fromStdString(grid_in_message(text.toStdString()));
 				if (!grid.isEmpty() && grid != qso_grid->text()) {
 					qso_grid->setText(grid);
@@ -1199,7 +1203,7 @@ void MainWindow::onEvent(const Event &ev) {
 			if (!hints.isEmpty())
 				log(LogEntry::Kind::Info, call, hints.join('\n'));
 			logAdif(call, tr("RX: %1").arg(text));
-			if (settings.call_alert && call != settings.call_sign &&
+			if (settings.call_alert && !same_station(call.toStdString(), settings.call_sign.toStdString()) &&
 					message_names_call(text.toStdString(), settings.call_sign.toStdString()))
 				playCallAlert();
 			break;

@@ -110,8 +110,8 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 	auto *station = new QGroupBox(tr("Station"), this);
 	auto *station_form = new QFormLayout(station);
 	call_sign = new QLineEdit(s.call_sign, station);
-	call_sign->setPlaceholderText(tr("required, up to 9 letters and digits"));
-	call_sign->setValidator(new QRegularExpressionValidator(QRegularExpression("[A-Za-z0-9 ]{0,9}"), call_sign));
+	call_sign->setPlaceholderText(tr("required, e.g. W1AW, W1AW/P or VE3/W1AW"));
+	call_sign->setValidator(new QRegularExpressionValidator(QRegularExpression("[A-Za-z0-9 /]{0,15}"), call_sign));
 	force_upper_case(call_sign);
 	station_form->addRow(tr("Call sign:"), call_sign);
 	my_grid = new QLineEdit(s.my_grid, station);
@@ -430,7 +430,12 @@ SettingsDialog::SettingsDialog(const Settings &s, const QStringList &inputs, con
 		bool grid_ok = valid_station_grid(grid);
 		buttons->button(QDialogButtonBox::Ok)->setEnabled((call.isEmpty() || call_ok) && (grid.isEmpty() || grid_ok));
 		if (call_ok && (grid.isEmpty() || grid_ok)) {
-			station_hint->setText(tr("Transmitting is unlocked."));
+			QString header = QString::fromStdString(header_call_sign(call.toStdString()));
+			// The header has no room for a slash: say what goes on the air.
+			station_hint->setText(call.contains('/')
+					? tr("Transmitting is unlocked. Transmissions identify you as %1; <MYCALL> in your "
+						 "messages sends %2.").arg(header.toUpper(), call.toUpper())
+					: tr("Transmitting is unlocked."));
 			station_hint->setStyleSheet(QString());
 		} else {
 			station_hint->setText(tr("Your call sign is required before ChatterGram will transmit. "

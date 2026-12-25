@@ -14,7 +14,8 @@ namespace chattergram {
 // True if `text` names `call` as a whole word, ignoring case: "W8MSC de
 // W1TEST", "w8msc: 73", and the portable, mobile and prefixed forms
 // "W8MSC/P", "W8MSC/M", "VE3/W8MSC". "KW8MSC" or "W8MSCX" don't count.
-// An empty call never matches.
+// An empty call never matches. A call with a slash (W8MSC/P) is
+// matched by its base call (header_call_sign), with the same variants.
 bool message_names_call(std::string_view text, std::string_view call);
 
 // The chime, about 0.6 s of 16-bit audio at `rate` Hz with `channels`

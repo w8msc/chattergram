@@ -1,4 +1,5 @@
 #include "call_alert.hh"
+#include "modem.hh"
 
 #include <cctype>
 #include <algorithm>
@@ -27,7 +28,8 @@ bool word_char(char c) {
 }
 
 bool message_names_call(std::string_view text, std::string_view call) {
-	const std::string want = upper(call);
+	// Your own W8MSC/P is named by plain W8MSC as well as its variants.
+	const std::string want = upper(call.find('/') == std::string_view::npos ? std::string(call) : header_call_sign(call));
 	if (want.empty())
 		return false;
 	size_t i = 0;

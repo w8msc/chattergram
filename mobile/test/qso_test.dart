@@ -14,6 +14,17 @@ class _NoEngine implements ModemEngine {
   @override
   Stream<EngineEvent> get events => received.stream;
 
+  // Enough of core/modem's same_station() for these tests: the base call
+  // is the part with a digit.
+  @override
+  bool sameStation(String a, String b) {
+    String base(String c) => c
+        .toUpperCase()
+        .split('/')
+        .firstWhere((p) => p.contains(RegExp('[0-9]')), orElse: () => '');
+    return base(a).isNotEmpty && base(a) == base(b);
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
@@ -38,6 +49,13 @@ void main() {
     expect(state.otherCall, 'K1ABC');
     expect(state.qsoStart!.isAfter(before), isTrue);
     expect(state.qsoEnd, isNull);
+
+    // The header's W1AW keeps a W1AW/4 typed for the same station.
+    state.setOtherCall('W1AW/4');
+    state.qsoStart = DateTime.utc(2026, 1, 1, 12);
+    state.selectCaller('W1AW');
+    expect(state.otherCall, 'W1AW/4');
+    expect(state.qsoStart, DateTime.utc(2026, 1, 1, 12));
   });
 
   test('a received ping says who sent it', () {
