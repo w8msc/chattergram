@@ -541,7 +541,8 @@ int main(int argc, char **argv) {
 	CHECK(call_sign_from_text("(N0CALL),") == "N0CALL", "brackets");
 	CHECK(call_sign_from_text("DL1ABC de N0CALL").isEmpty(), "multiple words accepted");
 	CHECK(call_sign_from_text("TOOLONGCALL").isEmpty(), "10 chars accepted");
-	CHECK(call_sign_from_text("DL1ABC/P").isEmpty(), "slash accepted");
+	CHECK(call_sign_from_text("dl1abc/p,") == "DL1ABC/P", "portable call: '%s'", qPrintable(call_sign_from_text("dl1abc/p,")));
+	CHECK(call_sign_from_text("DL1ABC//P").isEmpty(), "empty part accepted");
 	CHECK(call_sign_from_text("Łódź").isEmpty(), "non-ASCII accepted");
 	CHECK(call_sign_from_text("").isEmpty(), "empty accepted");
 	CHECK(call_sign_from_text("59").isEmpty() && call_sign_from_text("73!").isEmpty(), "bare number accepted as call");

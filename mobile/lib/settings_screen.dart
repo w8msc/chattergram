@@ -190,11 +190,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               inputFormatters: callSignFormatters(),
               decoration: InputDecoration(
                 labelText: 'Call sign',
-                hintText: 'required, e.g. N0CALL',
+                hintText: 'required, e.g. W1AW, W1AW/P or VE3/W1AW',
                 border: const OutlineInputBorder(),
                 errorText: _callText.isNotEmpty && !_callOk
-                    ? 'Letters and digits, up to 9'
+                    ? 'Letters and digits, up to 9 (W1AW/P: up to 15)'
                     : null,
+                // The header has no room for a slash: say what goes on air.
+                helperText: _callOk && _callText.contains('/')
+                    ? 'Transmissions identify you as '
+                          '${widget.state.engine.headerCall(_callText)}; '
+                          '<MYCALL> in messages sends $_callText'
+                    : null,
+                helperMaxLines: 3,
               ),
             ),
             const SizedBox(height: 12),

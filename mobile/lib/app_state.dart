@@ -335,13 +335,19 @@ class AppState extends ChangeNotifier {
 
   /// A caller chosen from a received message: a new caller starts the QSO
   /// now (UTC); choosing the same one again keeps the start already set.
+  /// Choosing the header's W1AW keeps a W1AW/4 typed for the same station.
   void selectCaller(String call) {
     final c = call.trim().toUpperCase();
-    if (c != otherCall || qsoStart == null) {
+    final newStation = !engine.sameStation(c, otherCall);
+    if (newStation || qsoStart == null) {
       qsoStart = DateTime.now().toUtc();
       qsoEnd = null;
     }
-    setOtherCall(c);
+    if (newStation || c.contains('/')) {
+      setOtherCall(c);
+    } else {
+      notifyListeners();
+    }
   }
 
   Future<void> saveSettings() async {
@@ -535,11 +541,13 @@ class AppState extends ChangeNotifier {
   void _onEvent(EngineEvent e) {
     String from() =>
         'From ${e.callSign} · mode ${e.mode} · CFO ${e.cfo.toStringAsFixed(1)} Hz';
+    // Headers carry the base call: W8MSC/P is heard as W8MSC.
     void heard() {
-      if (otherCall.isEmpty && e.callSign != settings.callSign) {
+      if (otherCall.isEmpty &&
+          !engine.sameStation(e.callSign, settings.callSign)) {
         otherCall = e.callSign;
       }
-      if (e.callSign == otherCall) touchQso();
+      if (engine.sameStation(e.callSign, otherCall)) touchQso();
     }
 
     // The demo shows signals on the waterfall but keeps its sample
@@ -630,7 +638,7 @@ class AppState extends ChangeNotifier {
         heard();
         // The other station's own report of its grid ("grid EN82") fills
         // their grid square, replacing what was there.
-        if (e.callSign == otherCall) {
+        if (engine.sameStation(e.callSign, otherCall)) {
           final grid = engine.gridInMessage(text);
           if (grid.isNotEmpty && grid != theirGrid) {
             theirGrid = grid;
@@ -643,7 +651,7 @@ class AppState extends ChangeNotifier {
           _log(MessageKind.info, e.callSign, hints.join('\n'));
         }
         if (settings.callAlert &&
-            e.callSign != settings.callSign &&
+            !engine.sameStation(e.callSign, settings.callSign) &&
             engine.namesCall(text, settings.callSign)) {
           _playCallAlert();
         }

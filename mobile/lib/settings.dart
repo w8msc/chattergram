@@ -11,13 +11,34 @@ import 'macros.dart';
 import 'native.dart';
 
 final _callPattern = RegExp(r'^[A-Za-z0-9 ]{1,9}$');
+final _slashCallPattern = RegExp(r'^[A-Za-z0-9]+(/[A-Za-z0-9]+)+$');
 final _gridPattern = RegExp(
   r'^[A-Ra-r]{2}([0-9]{2}([A-Xa-x]{2}([0-9]{2})?)?)?$',
 );
 
-/// Same rules as validate_call_sign() in core/modem.cc.
-bool validCallSign(String call) =>
-    _callPattern.hasMatch(call) && call.trim().isNotEmpty;
+/// Same rules as validate_call_sign() in core/modem.cc (native_test checks
+/// that they agree): up to 9 of A-Z, 0-9 and spaces, or with a slash
+/// (W8MSC/P, VE3/W8MSC) up to 15 with no spaces or empty parts and a base
+/// call of at most 9. Only the base call goes into the header.
+bool validCallSign(String call) {
+  if (!call.contains('/')) {
+    return _callPattern.hasMatch(call) && call.trim().isNotEmpty;
+  }
+  if (call.length > 15 || !_slashCallPattern.hasMatch(call)) return false;
+  // The base call: the longest part with a digit, else the longest part;
+  // the earlier part on a tie.
+  var base = '';
+  var baseDigit = false;
+  for (final part in call.split('/')) {
+    final digit = part.contains(RegExp('[0-9]'));
+    if ((digit && !baseDigit) ||
+        (digit == baseDigit && part.length > base.length)) {
+      base = part;
+      baseDigit = digit;
+    }
+  }
+  return base.length <= 9;
+}
 
 /// Tidies a typed QSO date as the desktop does: "20261128" -> "2026-11-28".
 /// Anything without 8 digits is returned trimmed, so it can be flagged.
@@ -90,11 +111,11 @@ class UpperCaseFormatter extends TextInputFormatter {
   ) => newValue.copyWith(text: newValue.text.toUpperCase());
 }
 
-/// Input formatters for a call sign field: letters, digits and spaces, up to
-/// 9 characters, upper case.
+/// Input formatters for a call sign field: letters, digits, spaces and /
+/// (W8MSC/P, VE3/W8MSC), up to 15 characters, upper case.
 List<TextInputFormatter> callSignFormatters() => [
-  FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9 ]')),
-  LengthLimitingTextInputFormatter(9),
+  FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9 /]')),
+  LengthLimitingTextInputFormatter(15),
   const UpperCaseFormatter(),
 ];
 

@@ -75,8 +75,27 @@ void main() {
       expect(validCallSign('DL1ABC 2'), isTrue);
       expect(validCallSign(''), isFalse);
       expect(validCallSign('   '), isFalse);
-      expect(validCallSign('N0/CALL'), isFalse);
       expect(validCallSign('TOOLONGCAL'), isFalse);
+      // A prefix or suffix: only the base call goes into the header.
+      for (final c in [
+        'W8MSC/P',
+        'VE3/W8MSC',
+        'KH6/W1AW/P',
+        'W1AW/4',
+        'VE3/W8MSC/QRP',
+      ]) {
+        expect(validCallSign(c), isTrue, reason: c);
+      }
+      for (final c in [
+        '/P',
+        'W8MSC/',
+        'W8MSC//P',
+        'W8MSC /P',
+        'VE3/W8MSCABCDE',
+        'VE3/W8MSC/QRP/MM',
+      ]) {
+        expect(validCallSign(c), isFalse, reason: c);
+      }
     });
 
     test('grid squares', () {
@@ -95,11 +114,11 @@ void main() {
     });
 
     test('call sign fields are upper case', () {
-      var v = const TextEditingValue(text: 'dl1abc/p 12345');
+      var v = const TextEditingValue(text: 've3/dl1abc/p-1234567');
       for (final f in callSignFormatters()) {
         v = f.formatEditUpdate(const TextEditingValue(), v);
       }
-      expect(v.text, 'DL1ABCP 1');
+      expect(v.text, 'VE3/DL1ABC/P123');
     });
 
     test('transmit lock', () {

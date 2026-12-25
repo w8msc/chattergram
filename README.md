@@ -151,7 +151,12 @@ responsible for every transmission. Accept to continue; Decline quits. It
 can be reread from Help → Operator Responsibility (Android: menu →
 Operator responsibility). Transmitting (Transmit, Ping,
 `<TX>`/`<PING>` macros) is locked until your call sign is set under
-Settings → Station & Log; the app asks for it on first start. The grid square
+Settings → Station & Log; the app asks for it on first start. A call with a
+prefix or suffix (`W8MSC/P`, `VE3/W8MSC`, up to 15 characters) is accepted,
+but the transmission header has room only for A–Z, 0–9 and spaces, at most
+9: it carries the base call (`W8MSC`), and `<MYCALL>` in your messages and
+the ADIF log's STATION_CALLSIGN carry the full call. The other station's
+call may have a slash too. The grid square
 (4 or 6 characters, e.g. FN31 or FN31pr) is optional; it fills `<MYGRID>`
 and the ADIF log's MY_GRIDSQUARE. Both are
 saved with the other settings (on Linux in
@@ -334,6 +339,7 @@ can step away from the screen. It is on by default; turn it off in Settings
 - It matches your call as a whole word, in any case, including the
   portable, mobile and prefixed forms `W8MSC/P`, `W8MSC/M` and `VE3/W8MSC`.
   `KW8MSC` or `W8MSCX` don't ding, and neither do your own transmissions.
+  With `W8MSC/P` as your own call, plain `W8MSC` dings too.
 - **It never plays to the radio**, where it would go out on the air. On the
   desktop you choose its output ("Ding output"); if that is the same device
   as the transmit output (including both on the system default), it stays
@@ -425,7 +431,7 @@ then `sudo udevadm control --reload && sudo udevadm trigger` and replug.
     build/chattergram-cli listen --save-all recordings/            # record every reception
 
 `-c CALL` (your call sign) is required for `encode` and `send`: there is no
-anonymous default. Supported sample rates: 8000, 16000, 32000, 44100, 48000
+anonymous default. `-c W8MSC/P` sends `W8MSC` in the header. Supported sample rates: 8000, 16000, 32000, 44100, 48000
 (WAV files at other rates must be resampled). Run `chattergram-cli --help` for all options.
 
 ## Layout

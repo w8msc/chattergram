@@ -10,6 +10,7 @@ there, this is the only translation unit that includes them.
 #include "modem.hh"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <new>
 
@@ -74,21 +75,76 @@ int frames_per_symbol(int rate) {
 	return symbol_length + guard_length;
 }
 
+namespace {
+
+bool alnum(char c) {
+	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+// The base call of a call with a slash: the longest part with a digit, or
+// the longest part when none has one; the earlier part on a tie.
+std::string_view base_call(std::string_view call_sign) {
+	std::string_view best;
+	bool best_digit = false;
+	size_t p = 0;
+	while (p <= call_sign.size()) {
+		size_t slash = std::min(call_sign.find('/', p), call_sign.size());
+		std::string_view part = call_sign.substr(p, slash - p);
+		bool digit = part.find_first_of("0123456789") != std::string_view::npos;
+		if ((digit && !best_digit) || (digit == best_digit && part.size() > best.size())) {
+			best = part;
+			best_digit = digit;
+		}
+		p = slash + 1;
+	}
+	return best;
+}
+
+}
+
 std::string validate_call_sign(std::string_view call_sign) {
 	if (call_sign.empty())
 		return "call sign is empty";
-	if (call_sign.size() > kCallSignMax)
-		return "call sign is longer than 9 characters";
-	bool any = false;
+	if (call_sign.size() > kStationCallMax)
+		return "call sign is longer than 15 characters";
+	bool any = false, slash = false, space = false;
 	for (char c : call_sign) {
-		bool alnum = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-		if (!alnum && c != ' ')
-			return "call sign may only contain A-Z, 0-9 and spaces";
-		any |= alnum;
+		if (!alnum(c) && c != ' ' && c != '/')
+			return "call sign may only contain A-Z, 0-9, spaces and /";
+		any |= alnum(c);
+		slash |= c == '/';
+		space |= c == ' ';
 	}
 	if (!any)
 		return "call sign must contain at least one letter or digit";
+	if (!slash) {
+		if (call_sign.size() > kCallSignMax)
+			return "call sign is longer than 9 characters";
+		return {};
+	}
+	if (space)
+		return "a call sign with / may not contain spaces";
+	if (call_sign.front() == '/' || call_sign.back() == '/' || call_sign.find("//") != std::string_view::npos)
+		return "call sign has an empty part around /";
+	if (base_call(call_sign).size() > kCallSignMax)
+		return "the call sign part is longer than 9 characters";
 	return {};
+}
+
+std::string header_call_sign(std::string_view call_sign) {
+	if (!validate_call_sign(call_sign).empty())
+		return {};
+	return std::string(call_sign.find('/') == std::string_view::npos ? call_sign : base_call(call_sign));
+}
+
+bool same_station(std::string_view a, std::string_view b) {
+	std::string x = header_call_sign(a), y = header_call_sign(b);
+	if (x.empty() || x.size() != y.size())
+		return false;
+	for (size_t i = 0; i < x.size(); ++i)
+		if (std::toupper(static_cast<unsigned char>(x[i])) != std::toupper(static_cast<unsigned char>(y[i])))
+			return false;
+	return true;
 }
 
 std::string_view truncate_payload(std::string_view message) {
@@ -153,7 +209,9 @@ int Encoder::frames_per_symbol() const {
 }
 
 bool Encoder::configure(std::string_view message, std::string_view call_sign, const EncoderSettings &settings) {
-	if (!validate_call_sign(call_sign).empty())
+	// W8MSC/P goes out as W8MSC: the header has no room for a slash.
+	const std::string header = header_call_sign(call_sign);
+	if (header.empty())
 		return false;
 	if (message.size() > kPayloadMax)
 		return false;
@@ -162,7 +220,7 @@ bool Encoder::configure(std::string_view message, std::string_view call_sign, co
 	uint8_t payload[kPayloadMax] = {0};
 	std::memcpy(payload, message.data(), message.size());
 	int8_t call[kCallSignMax + 1] = {0};
-	std::memcpy(call, call_sign.data(), call_sign.size());
+	std::memcpy(call, header.data(), header.size());
 	impl->core->configure(payload, call, settings.carrier_frequency, settings.noise_symbols, settings.fancy_header);
 	return true;
 }

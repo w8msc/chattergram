@@ -146,8 +146,19 @@ CG_EXPORT int32_t cg_operator_notice(int32_t part, char *out, int32_t size);
 // The notice's version; raised when its wording changes.
 CG_EXPORT int32_t cg_operator_notice_version(void);
 
-// 1 if the call sign can be transmitted.
+// 1 if the call sign can be transmitted, also with a slash (W8MSC/P,
+// VE3/W8MSC); see validate_call_sign() in core/modem.hh.
 CG_EXPORT int32_t cg_valid_call(const char *call_sign);
+
+// The call that goes into the transmission header: the base call of one
+// with a slash (W8MSC for W8MSC/P); see header_call_sign() in
+// core/modem.hh. Writes it to out (NUL-terminated) and returns its length,
+// 0 if the call is invalid.
+CG_EXPORT int32_t cg_header_call(const char *call_sign, char *out, int32_t size);
+
+// 1 if both calls name the same station as a header shows it (W8MSC,
+// W8MSC/P, VE3/W8MSC); see same_station() in core/modem.hh.
+CG_EXPORT int32_t cg_same_station(const char *a, const char *b);
 
 // The NMEA 0183 GGA sentence for a position (<GPS> macro), see
 // format_gga() in core/nmea.hh. Latitude and longitude in degrees (north

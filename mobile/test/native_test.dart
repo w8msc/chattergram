@@ -6,6 +6,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:chattergram/native.dart';
+import 'package:chattergram/settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -146,6 +147,44 @@ void main() {
     expect(engine.isCqCall('cq dx de W8MSC'), isTrue);
     expect(engine.isCqCall('W8MSC de W1TEST CQ?'), isFalse);
     expect(engine.isCqCall('CQD'), isFalse);
+  }, skip: missing ? 'build $path first' : false);
+
+  test('call signs with a slash (shared core)', () {
+    final engine = ModemEngine(library: DynamicLibrary.open(path));
+    expect(engine.headerCall('W8MSC/P'), 'W8MSC');
+    expect(engine.headerCall('VE3/W8MSC'), 'W8MSC');
+    expect(engine.headerCall('KH6/W1AW/P'), 'W1AW');
+    expect(engine.headerCall('W1AW'), 'W1AW');
+    expect(engine.headerCall('W8MSC//P'), '');
+    expect(engine.sameStation('W8MSC', 'w8msc/p'), isTrue);
+    expect(engine.sameStation('W8MSC', 'W1AW/4'), isFalse);
+    expect(engine.sameStation('', ''), isFalse);
+    expect(engine.namesCall('W8MSC de W1TEST', 'W8MSC/P'), isTrue);
+    // settings.dart's own check agrees with the core's.
+    for (final c in [
+      'N0CALL',
+      'DL1ABC 2',
+      '',
+      '   ',
+      'TOOLONGCAL',
+      'N0-CALL',
+      'W8MSC/P',
+      'VE3/W8MSC',
+      'KH6/W1AW/P',
+      'W1AW/4',
+      'VE3/W8MSC/QRP',
+      '/P',
+      'W8MSC/',
+      'W8MSC//P',
+      'W8MSC /P',
+      'VE3/W8MSCABCDE',
+      'VE3/W8MSC/QRP/MM',
+      'P/QRP',
+      'ABCDEFGHIJ/P1',
+      'A1/B2',
+    ]) {
+      expect(validCallSign(c), engine.validCall(c), reason: c);
+    }
   }, skip: missing ? 'build $path first' : false);
 
   test('GGA sentence for the <GPS> macro (shared core)', () {
